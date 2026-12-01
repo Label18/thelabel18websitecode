@@ -221,10 +221,18 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
       }
 
       // 7. Create the matching Razorpay order
+      // Gateway errors ("Access Denied", "Authentication failed", ...) are
+      // account/config problems the customer can't fix — log the real reason
+      // for us and show them a friendly message instead.
       const razorpayOrder = await createRazorpayOrder({
         amount: amountInPaise,
         receipt: order.id,
         notes: { order_id: order.id, user_id: user.id },
+      }).catch((gatewayErr) => {
+        console.error('Razorpay order creation failed:', gatewayErr)
+        throw new Error(
+          'Online payments are temporarily unavailable. Please try again in a few minutes. Your cart is saved.'
+        )
       })
 
       const { error: linkErr } = await supabaseAdmin
