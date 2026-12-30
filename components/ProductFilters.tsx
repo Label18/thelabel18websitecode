@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { CategoryTree } from "@/lib/categories";
+import type { ProductSort } from "@/lib/product-filters";
 
 export default function ProductFilters({
   categories,
@@ -10,7 +11,8 @@ export default function ProductFilters({
   initialSubCategoryId,
   initialSubSubCategoryId,
   basePath,
-  hideCategoryDropdown
+  hideCategoryDropdown,
+  defaultSort = "newest"
 }: {
   categories: CategoryTree[];
   initialCategoryId?: string;
@@ -18,6 +20,7 @@ export default function ProductFilters({
   initialSubSubCategoryId?: string;
   basePath?: string;
   hideCategoryDropdown?: boolean;
+  defaultSort?: ProductSort;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -29,7 +32,7 @@ export default function ProductFilters({
   const search = searchParams.get("q") ?? "";
   const minPrice = searchParams.get("min") ?? "";
   const maxPrice = searchParams.get("max") ?? "";
-  const sort = searchParams.get("sort") ?? "newest";
+  const sort = searchParams.get("sort") ?? defaultSort;
 
   const [searchVal, setSearchVal] = useState(search);
   const [minVal, setMinVal] = useState(minPrice);
@@ -48,7 +51,7 @@ export default function ProductFilters({
     !!subSubCategoryId ||
     !!minVal ||
     !!maxVal ||
-    sort !== "newest";
+    sort !== defaultSort;
 
   // Changing only the query string is handled in the browser, so typing in a
   // filter doesn't refetch the page on every keystroke.
@@ -219,6 +222,7 @@ export default function ProductFilters({
           onChange={(e) => updateParams({ sort: e.target.value })}
           className={`${inputClass} w-36 sm:w-44`}
         >
+          {defaultSort === "mixed" && <option value="mixed">Sort: Mixed</option>}
           <option value="newest">Sort: Newest</option>
           <option value="price_asc">Price: Low to High</option>
           <option value="price_desc">Price: High to Low</option>

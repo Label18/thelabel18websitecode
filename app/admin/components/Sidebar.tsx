@@ -4,7 +4,8 @@ import Link from '@/components/HoverPrefetchLink'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { toast } from 'react-hot-toast'
+import { createAdminSessionClient } from '@/lib/supabase/client'
 import {
   LayoutDashboard,
   PlusCircle,
@@ -24,6 +25,10 @@ import {
   X,
   Megaphone,
   MapPin,
+  Gift,
+  GalleryHorizontalEnd,
+  Sparkles,
+  CalendarClock,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -57,13 +62,19 @@ const NAV: NavGroup[] = [
     items: [
       { href: '/admin/products/add', label: 'Add Product', icon: <PlusCircle size={16} strokeWidth={1.75} /> },
       { href: '/admin/products/list', label: 'Product List', icon: <ListOrdered size={16} strokeWidth={1.75} /> },
+      { href: '/admin/products/pre-orders', label: 'Pre-Order List', icon: <CalendarClock size={16} strokeWidth={1.75} /> },
+      { href: '/admin/suggestions', label: 'Suggested Products', icon: <Sparkles size={16} strokeWidth={1.75} /> },
     ],
   },
   {
+    title: 'Sales & Orders',
     items: [
+      { href: '/admin/banners', label: 'Home Banner', icon: <GalleryHorizontalEnd size={17} strokeWidth={1.75} /> },
+      { href: '/admin/offers', label: 'Offers', icon: <Gift size={17} strokeWidth={1.75} /> },
       { href: '/admin/coupons', label: 'Coupons', icon: <Ticket size={17} strokeWidth={1.75} /> },
       { href: '/admin/announcements', label: 'Announcements', icon: <Megaphone size={17} strokeWidth={1.75} /> },
       { href: '/admin/orders', label: 'Orders', icon: <Package size={17} strokeWidth={1.75} /> },
+      { href: '/admin/pre-orders', label: 'Pre-Orders', icon: <CalendarClock size={17} strokeWidth={1.75} /> },
       { href: '/admin/pincodes', label: 'PIN Codes & Shipping', icon: <MapPin size={17} strokeWidth={1.75} /> },
     ],
   },
@@ -98,7 +109,7 @@ export default function Sidebar() {
   useEffect(() => {
     async function loadPermissions() {
       try {
-        const supabase = createClient()
+        const supabase = createAdminSessionClient()
         const { data: { user } } = await supabase.auth.getUser()
 
         if (!user) return
@@ -136,6 +147,16 @@ export default function Sidebar() {
     loadPermissions()
   }, [])
 
+  // Ends the admin login only; the website login stays as it is.
+  const handleLogout = async () => {
+    const { error } = await createAdminSessionClient().auth.signOut({ scope: 'local' })
+    if (error) {
+      toast.error('Could not log out. Please try again.')
+      return
+    }
+    window.location.href = '/login'
+  }
+
   const isActive = (href: string) =>
     href === '/admin' ? pathname === href : pathname?.startsWith(href)
 
@@ -170,14 +191,14 @@ export default function Sidebar() {
             The Label 18
           </span>
         </div>
-        <Link
-          href="/login"
-          onClick={() => setIsOpen(false)}
+        <button
+          type="button"
+          onClick={handleLogout}
           className="rounded-lg p-2 text-[#a89f96] transition-colors hover:bg-red-500/[0.08] hover:text-red-400"
           aria-label="Logout"
         >
           <LogOut size={20} strokeWidth={1.75} />
-        </Link>
+        </button>
       </div>
 
       {/* Mobile Overlay */}
@@ -265,16 +286,16 @@ export default function Sidebar() {
         {/* Footer & Logout */}
         <div className="sticky bottom-0 z-10 border-t border-white/[0.06] bg-[#0a0a0a]">
           <div className="p-4">
-            <Link
-              href="/login"
-              onClick={() => setIsOpen(false)}
-              className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] text-[#a89f96] transition-colors duration-150 hover:bg-red-500/[0.08] hover:text-red-400"
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] text-[#a89f96] transition-colors duration-150 hover:bg-red-500/[0.08] hover:text-red-400"
             >
               <span className="text-[#8a8178] group-hover:text-red-400">
                 <LogOut size={17} strokeWidth={1.75} />
               </span>
               <span className="font-normal">Logout</span>
-            </Link>
+            </button>
           </div>
         </div>
       </aside>

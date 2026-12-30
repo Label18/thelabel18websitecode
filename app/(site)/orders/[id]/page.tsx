@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "@/components/HoverPrefetchLink";
 import OrderItemPhoto, { type OrderPhotoSource } from "@/components/OrderItemPhoto";
 import { useAuth } from "@/contexts/AuthContext";
+import { PRE_ORDER_TIME } from "@/lib/pre-orders";
 import { createClient } from "@/lib/supabase/client";
 import {
   CheckCircle2,
@@ -26,6 +27,7 @@ type Order = {
   status: string;
   subtotal: number;
   discount_amount: number;
+  offer_label?: string | null;
   shipping_amount?: number;
   total: number;
   coupon_code: string | null;
@@ -85,6 +87,7 @@ type OrderItem = {
   unit_price: number;
   quantity: number;
   line_total: number;
+  is_pre_order?: boolean;
   products?: OrderPhotoSource["products"];
   product_variations?: { image_url: string | null; image_urls: string[] | null; color?: string; size?: string } | null;
 };
@@ -172,7 +175,7 @@ export default function OrderDetailPage() {
         supabase.from("orders").select("*").eq("id", orderId).single(),
         supabase
           .from("order_items")
-          .select("id, product_id, variation_id, product_name, variation_label, unit_price, quantity, line_total, product_variations(image_url, image_urls, color, size), products(image_url, product_variations(image_url, image_urls))")
+          .select("*, product_variations(image_url, image_urls, color, size), products(image_url, product_variations(image_url, image_urls))")
           .eq("order_id", orderId),
       ]);
 
@@ -362,6 +365,9 @@ export default function OrderDetailPage() {
                         <p className="text-[10px] text-[#1A1A1A]/50 font-outfit mt-1">
                           Qty: {item.quantity}
                         </p>
+                        {item.is_pre_order && (
+                          <p className="mt-1.5 inline-block rounded-full bg-[#111111] px-2.5 py-0.5 text-xs font-outfit font-semibold text-[#E6C35C]">Pre-Order · {PRE_ORDER_TIME}</p>
+                        )}
                       </div>
 
                       <div className="text-right">
@@ -568,7 +574,7 @@ export default function OrderDetailPage() {
 
                 {Number(order.discount_amount) > 0 && (
                   <div className="flex justify-between text-[#9c7d23]">
-                    <span>Discount {order.coupon_code ? `(${order.coupon_code})` : ""}</span>
+                    <span>{order.offer_label || "Discount"} {order.coupon_code ? `(${order.coupon_code})` : ""}</span>
                     <span>−₹{Number(order.discount_amount).toLocaleString()}</span>
                   </div>
                 )}

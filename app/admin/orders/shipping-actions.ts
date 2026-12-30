@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createAdminSessionClient } from '@/lib/supabase/server'
 import { getAdminSupabase } from '@/lib/supabase/admin'
 import { shiprocketRequest, getShiprocketToken, getPickupLocations, ShiprocketRequestError } from '@/lib/shiprocket'
 import { validateShippingAddress } from '@/lib/shipping-address'
@@ -11,7 +11,7 @@ import { readShipmentTracking } from '@/lib/shipment-status'
 import { saveDeliveredShipment } from '@/lib/shipment-sync'
 
 async function requireOrdersAdmin() {
-    const client = await createClient()
+    const client = await createAdminSessionClient()
     const { data: { user } } = await client.auth.getUser()
     if (!user) throw new Error('Please sign in as an administrator.')
     const db = getAdminSupabase()

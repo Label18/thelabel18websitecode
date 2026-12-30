@@ -1,9 +1,10 @@
 // app/layout.tsx
 import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
+import { Marcellus, Outfit } from "next/font/google";
 import "./globals.css";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
+const marcellus = Marcellus({ subsets: ["latin"], weight: "400", variable: "--font-marcellus" });
 
 export const metadata: Metadata = {
   title: "The Label 18.",
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 import { Toaster } from "react-hot-toast";
+import ImageFallback from "@/components/ImageFallback";
 
 export default function RootLayout({
   children,
@@ -20,11 +22,12 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark scroll-smooth" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body
-        className={`${outfit.variable} antialiased overflow-x-hidden`}
+        className={`${outfit.variable} ${marcellus.variable} antialiased overflow-x-hidden`}
         suppressHydrationWarning
       >
 
           {children}
+          <ImageFallback />
           <Toaster 
             position="bottom-center"
             toastOptions={{

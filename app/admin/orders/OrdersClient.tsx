@@ -36,6 +36,7 @@ type OrderItem = OrderPhotoSource & {
     unit_price: number
     quantity: number
     line_total: number
+    is_pre_order?: boolean
     product_variations: {
         image_url: string | null
         image_urls?: string[] | null
@@ -594,7 +595,7 @@ export default function OrdersClient({ orders: initialOrders }: { orders: StoreO
                                             <p className="font-medium text-[#141414]">{new Date(o.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' })}</p>
                                             <p className="mt-1 text-xs text-[#8b8478]">{new Date(o.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })}</p>
                                         </td>
-                                        <td className="py-4 pl-1 pr-3 text-[#8b8478]">{itemCount} items</td>
+                                        <td className="py-4 pl-1 pr-3 text-[#8b8478]">{itemCount} items{o.items.some((i) => i.is_pre_order) && <span className="mt-1 block w-fit whitespace-nowrap rounded-full bg-[#141414] px-2 py-0.5 text-[10px] font-semibold text-[#e6c35c]">Pre-Order</span>}</td>
                                         <td className="px-3 py-4 font-bold text-[#141414]">
                                             ₹{Number(o.total).toLocaleString()}
                                             <p className={`mt-1 text-[10px] font-medium ${o.payment_status === 'failed' ? 'text-rose-700' : o.payment_status === 'pending' ? 'text-amber-700' : 'text-emerald-700'}`}>{paymentLabel(o)}</p>
@@ -651,7 +652,7 @@ export default function OrdersClient({ orders: initialOrders }: { orders: StoreO
                                                                             {item.product_name}
                                                                         </p>
                                                                         <p className="truncate text-[11px] text-stone-500" title={variationText(item)}>
-                                                                            {variationText(item)} · Qty {item.quantity}
+                                                                            {variationText(item)} · Qty {item.quantity}{item.is_pre_order && <strong className="font-semibold text-amber-800"> · Pre-Order (30 working days)</strong>}
                                                                         </p>
                                                                     </div>
                                                                     <div className="shrink-0 text-right">
@@ -837,6 +838,7 @@ export default function OrdersClient({ orders: initialOrders }: { orders: StoreO
                                     <div className="text-right">
                                         <p className="font-bold text-[#141414] text-sm">₹{Number(o.total).toLocaleString()}</p>
                                         <p className="text-xs text-[#8b8478]">{itemCount} items</p>
+                                        {o.items.some((i) => i.is_pre_order) && <span className="mt-1 block w-fit whitespace-nowrap rounded-full bg-[#141414] px-2 py-0.5 text-[10px] font-semibold text-[#e6c35c] ml-auto">Pre-Order</span>}
                                         <p className={`mt-1 text-xs ${o.payment_status === 'failed' ? 'text-rose-700' : o.payment_status === 'pending' ? 'text-amber-700' : 'text-emerald-700'}`}>{paymentLabel(o)}</p>
                                     </div>
                                 </div>
@@ -879,7 +881,7 @@ export default function OrdersClient({ orders: initialOrders }: { orders: StoreO
                                                             {item.product_name}
                                                         </p>
                                                         <p className="truncate text-[10px] text-[#8b8478] mt-0.5" title={variationText(item)}>
-                                                            {variationText(item)} · Qty {item.quantity}
+                                                            {variationText(item)} · Qty {item.quantity}{item.is_pre_order && <strong className="font-semibold text-amber-800"> · Pre-Order (30 working days)</strong>}
                                                         </p>
                                                         <div className="mt-1.5 flex items-center justify-between">
                                                             <p className="text-[10px] text-[#8b8478]">

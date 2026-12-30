@@ -42,6 +42,7 @@ export default async function AddProductPage(props: { searchParams?: any }) {
       style={{ colorScheme: 'light' }}
     >
       <ProductForm
+        startAsPreOrder={searchParams.pre_order === '1'}
         product={existingProduct}
         categories={categories ?? []}
         subCategories={subCategories ?? []}

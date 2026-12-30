@@ -240,8 +240,8 @@ function CategoryView({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-              {items.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {items.map((product, index) => (
+                <ProductCard key={product.id} product={product} eager={index < 5} />
               ))}
             </div>
           )}

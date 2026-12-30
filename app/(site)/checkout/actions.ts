@@ -14,6 +14,8 @@ import {
 import { finalizePaidOrder } from '@/lib/order-payments'
 import { shippingChargeForAddress } from '@/lib/shipping-rates'
 import { payableWithShipping } from '@/lib/shipping-pricing'
+import { applyOffers, fetchActiveOffers, offerLabel } from '@/lib/offers'
+import { orderableStock } from '@/lib/pre-orders'
 import { reconcileOrderPayment } from '@/lib/payment-reconciliation'
 
 // Errors are returned rather than thrown: Next.js replaces thrown server action
@@ -24,7 +26,7 @@ type CartRow = {
   quantity: number
   product_id: string
   variation_id: string | null
-  products: { name: string } | null
+  products: { name: string; category_id: string | null; sub_category_id: string | null; is_pre_order?: boolean | null } | null
   product_variations: {
     price: number
     color: string | null
@@ -37,6 +39,7 @@ export type StartCheckoutInput = {
   addressId: string
   appliedCoupon?: string | null
   expectedShippingAmount?: number
+  expectedOfferDiscount?: number
 }
 
 export type StartCheckoutResult = ActionResult<
@@ -94,7 +97,7 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
     const { data: cartData, error: cartErr } = await supabaseAdmin
       .from('cart_items')
       .select(
-        'quantity, product_id, variation_id, products(name), product_variations(price, color, size, stock_quantity)'
+        'quantity, product_id, variation_id, products(name, category_id, sub_category_id, is_pre_order), product_variations(price, color, size, stock_quantity)'
       )
       .eq('user_id', user.id)
 
@@ -108,10 +111,13 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
       if (!variation || !(Number(variation.price) > 0)) {
         return { ok: false, error: `"${name}" is no longer available. Please remove it from your cart.` }
       }
-      if (variation.stock_quantity < row.quantity) {
+      const available = orderableStock(variation.stock_quantity, row.products?.is_pre_order)
+      if (available < row.quantity) {
         return {
           ok: false,
-          error: `"${name}" only has ${variation.stock_quantity} item(s) left in stock. Please adjust quantity.`,
+          error: row.products?.is_pre_order
+            ? `You can pre-order up to ${available} of "${name}". Please adjust quantity.`
+            : `"${name}" only has ${available} item(s) left in stock. Please adjust quantity.`,
         }
       }
     }
@@ -119,8 +125,28 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
     // 3. Calculate subtotal
     const subtotal = cart.reduce((sum, row) => sum + Number(row.product_variations!.price) * row.quantity, 0)
 
-    // 4. Validate coupon if provided
-    let discountAmount = 0
+    // 4. Apply Buy X Get Y offers. Items outside a complete set are billed in full.
+    const offerResult = applyOffers(
+      cart.map((row, index) => ({
+        key: String(index),
+        productId: row.product_id,
+        categoryId: row.products?.category_id ?? null,
+        subCategoryId: row.products?.sub_category_id ?? null,
+        price: Number(row.product_variations!.price),
+        quantity: row.quantity,
+      })),
+      await fetchActiveOffers(supabaseAdmin)
+    )
+    if ((input.expectedOfferDiscount ?? 0) !== offerResult.discount) {
+      return { ok: false, error: 'Offers changed. Refresh checkout and review the total before paying.' }
+    }
+    if (offerResult.discount > 0 && input.appliedCoupon?.trim()) {
+      return { ok: false, error: 'Coupons cannot be used together with a free-item offer. Please remove the coupon.' }
+    }
+    const appliedOffers = offerResult.groups.filter((group) => group.discount > 0).map((group) => offerLabel(group.offer))
+
+    // Then validate the coupon if provided
+    let discountAmount = offerResult.discount
     let couponCode: string | null = null
 
     if (input.appliedCoupon && input.appliedCoupon.trim()) {
@@ -175,6 +201,7 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
         discount_amount: discountAmount,
         shipping_amount: shippingAmount,
         coupon_code: couponCode,
+        ...(appliedOffers.length ? { offer_label: Array.from(new Set(appliedOffers)).join(', ') } : {}),
         ship_full_name: address.full_name.trim(),
         ship_phone: address.phone.trim(),
         ship_line1: address.line1.trim(),
@@ -196,6 +223,7 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
 
     try {
       // 6. Insert order items
+      const hasPreOrder = cart.some((row) => row.products?.is_pre_order)
       const orderItems = cart.map((row) => {
         const variation = row.product_variations!
         const unitPrice = Number(variation.price)
@@ -208,6 +236,7 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
           unit_price: unitPrice,
           quantity: row.quantity,
           line_total: unitPrice * row.quantity,
+          ...(hasPreOrder ? { is_pre_order: !!row.products?.is_pre_order } : {}),
         }
       })
 

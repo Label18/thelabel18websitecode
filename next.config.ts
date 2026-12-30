@@ -2,9 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    // Serve source images directly without the runtime image optimizer.
-    unoptimized: true,
-    qualities: [75, 100],
+    // Supabase resizes the photos (lib/image-loader.ts), so the website server never has to.
+    loader: "custom",
+    loaderFile: "./lib/image-loader.ts",
+    deviceSizes: [640, 828, 1080, 1600, 2400],
+    imageSizes: [96, 160, 256, 384],
     remotePatterns: [
       {
         protocol: "https",

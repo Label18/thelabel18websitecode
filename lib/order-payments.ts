@@ -41,11 +41,12 @@ export async function finalizePaidOrder(orderId: string, razorpayPaymentId: stri
   // 2. Decrease stock for each purchased variation
   const { data: items } = await supabaseAdmin
     .from('order_items')
-    .select('variation_id, quantity')
+    .select('*')
     .eq('order_id', order.id)
 
   for (const item of items ?? []) {
-    if (!item.variation_id || !item.quantity) continue
+    // Pre-order items are made after the order, so they do not use stock.
+    if (!item.variation_id || !item.quantity || item.is_pre_order) continue
     const { data: current } = await supabaseAdmin
       .from('product_variations')
       .select('stock_quantity')

@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 // visit. Pages are only rebuilt when next visited, so this stays cheap.
 export function revalidateStorefront() {
   revalidatePath('/shop')
+  revalidatePath('/pre-order')
   revalidatePath('/(site)/categories/[...slug]', 'page')
   revalidatePath('/(site)/product/[id]', 'page')
 }

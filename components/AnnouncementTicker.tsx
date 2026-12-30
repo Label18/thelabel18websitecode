@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { isOfferRunning, offerEndText, offerLabel } from "@/lib/offers";
+import { useOffers } from "@/lib/use-offers";
 
 export default function AnnouncementTicker() {
-  const [items, setItems] = useState<string[]>([]);
+  const [announcements, setAnnouncements] = useState<string[]>([]);
+  const { offers } = useOffers();
 
   useEffect(() => {
     createClient()
@@ -14,10 +17,16 @@ export default function AnnouncementTicker() {
       .order("created_at", { ascending: false })
       .then(({ data }) => {
         if (data && data.length > 0) {
-          setItems(data.map((d: any) => d.text));
+          setAnnouncements(data.map((d: any) => d.text));
         }
       });
   }, []);
+
+  // Running offers come first and disappear by themselves when the sale ends.
+  const saleTexts = offers
+    .filter((offer) => isOfferRunning(offer))
+    .map((offer) => [offer.name, offerLabel(offer), offerEndText(offer)].filter(Boolean).join(" · ").toUpperCase());
+  const items = [...saleTexts, ...announcements];
 
   if (items.length === 0) return null;
 

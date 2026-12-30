@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 const code = ts.transpileModule(readFileSync(new URL('../lib/order-payments.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
-function fixture(status = 'pending') {
+function fixture(status = 'pending', isPreOrder = undefined) {
   const order = { id: 'order', status, payment_status: 'pending', user_id: 'user', coupon_code: null }
   const variation = { id: 'variation', stock_quantity: 10 }
   let clears = 0
   const db = { from(table) {
     const filters = []; let values, deleting = false
     const run = () => {
-      const rows = table === 'orders' ? [order] : table === 'product_variations' ? [variation] : table === 'order_items' ? [{ order_id: 'order', variation_id: 'variation', quantity: 2 }] : [{ user_id: 'user' }]
+      const rows = table === 'orders' ? [order] : table === 'product_variations' ? [variation] : table === 'order_items' ? [{ order_id: 'order', variation_id: 'variation', quantity: 2, is_pre_order: isPreOrder }] : [{ user_id: 'user' }]
       const matches = rows.filter(row => filters.every(([key, allowed]) => allowed.includes(row[key])))
       if (values) for (const row of matches) Object.assign(row, values)
       if (deleting && table === 'cart_items') clears++
@@ -58,4 +58,11 @@ test('cancelled orders cannot be reopened by payment finalization', async () => 
   assert.equal(f.order.payment_status, 'pending')
   assert.equal(f.variation.stock_quantity, 10)
   assert.equal(f.clears(), 0)
+})
+test('a paid pre-order is confirmed without using stock', async () => {
+  const f = fixture('pending', true)
+  assert.equal(await f.finalize('order', 'payment'), true)
+  assert.equal(f.order.status, 'confirmed')
+  assert.equal(f.variation.stock_quantity, 10)
+  assert.equal(f.clears(), 1)
 })

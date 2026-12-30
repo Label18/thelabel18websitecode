@@ -16,7 +16,7 @@ async function uploadImage(file: File | null): Promise<string | null> {
 
   const { error } = await supabase.storage
     .from(BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: false })
+    .upload(path, file, { contentType: file.type, upsert: false, cacheControl: '31536000' })
 
   if (error) throw new Error(`Image upload failed: ${error.message}`)
 
@@ -75,6 +75,7 @@ export async function createProduct(formData: FormData) {
         sub_sub_category_id,
         description,
         image_url,
+        is_pre_order: formData.get('is_pre_order') === '1',
       })
       .select('id')
       .single()
@@ -119,6 +120,7 @@ export async function createProduct(formData: FormData) {
     }
 
     revalidatePath('/admin/products/list')
+    revalidatePath('/admin/products/pre-orders')
     revalidateStorefront()
     return { success: true }
   } catch (err: any) {
@@ -148,7 +150,7 @@ export async function updateProduct(productId: string, formData: FormData) {
 
     const { error } = await supabase
       .from('products')
-      .update({ sku, name, category_id, sub_category_id, sub_sub_category_id, description, image_url })
+      .update({ sku, name, category_id, sub_category_id, sub_sub_category_id, description, image_url, ...(formData.has('is_pre_order') ? { is_pre_order: formData.get('is_pre_order') === '1' } : {}) })
       .eq('id', productId)
 
     if (error) {
@@ -197,6 +199,7 @@ export async function updateProduct(productId: string, formData: FormData) {
     }
 
     revalidatePath('/admin/products/list')
+    revalidatePath('/admin/products/pre-orders')
     revalidateStorefront()
     return { success: true }
   } catch (err: any) {

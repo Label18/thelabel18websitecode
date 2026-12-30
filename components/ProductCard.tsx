@@ -7,8 +7,9 @@ import { Tag } from "lucide-react";
 import { ProductWithPrice } from "@/lib/supabase/products";
 import MiniWishlistButton from "./MiniWishlistButton";
 import MiniCartButton from "./MiniCartButton";
+import OfferTag from "./OfferTag";
 
-export default function ProductCard({ product }: { product: ProductWithPrice }) {
+export default function ProductCard({ product, eager = false }: { product: ProductWithPrice; /** Load the photo first: for the top row. */ eager?: boolean }) {
   const defaultImage = product.image_url || product.product_variations[0]?.image_urls?.[0] || product.product_variations[0]?.image_url;
 
   // Extract unique colors that have an associated image or hex code
@@ -112,6 +113,7 @@ export default function ProductCard({ product }: { product: ProductWithPrice }) 
             src={currentImage}
             alt={product.name}
             fill
+            loading={eager ? "eager" : "lazy"}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
             className="object-cover object-top group-hover:scale-105 transition-transform duration-700 ease-out"
           />
@@ -119,6 +121,14 @@ export default function ProductCard({ product }: { product: ProductWithPrice }) 
           <div className="w-full h-full flex items-center justify-center text-neutral-400 text-xs uppercase tracking-widest font-light">
             No Image
           </div>
+        )}
+
+        <OfferTag product={{ productId: product.id, categoryId: product.category_id, subCategoryId: product.sub_category_id }} />
+
+        {product.is_pre_order && (
+          <span className="absolute left-2 top-2 rounded-full bg-[#111111] px-2.5 py-1 font-outfit text-[10px] font-semibold text-[#E6C35C] sm:left-3 sm:top-3 sm:text-xs">
+            Pre-Order
+          </span>
         )}
 
         {!product.inStock && (

@@ -24,6 +24,7 @@ type SubSubCategory = { id: string; name: string; sub_category_id: string }
 
 
 type ExistingProduct = {
+  is_pre_order?: boolean | null
   id: string
   sku: string
   name: string
@@ -559,11 +560,13 @@ function ColorPicker({
 }
 
 export default function ProductForm({
+  startAsPreOrder = false,
   product,
   categories,
   subCategories,
   subSubCategories,
 }: {
+  startAsPreOrder?: boolean
   product?: ExistingProduct | null
   categories: Category[]
   subCategories: SubCategory[]
@@ -574,6 +577,7 @@ export default function ProductForm({
   const [success, setSuccess] = useState(false)
 
   const isEdit = !!product
+  const [preOrder, setPreOrder] = useState(product ? !!product.is_pre_order : startAsPreOrder)
   const [categoryId, setCategoryId] = useState(product?.category_id || '')
   const [subCategoryId, setSubCategoryId] = useState(product?.sub_category_id || '')
   const [subSubCategoryId, setSubSubCategoryId] = useState(product?.sub_sub_category_id || '')
@@ -678,6 +682,7 @@ export default function ProductForm({
       formData.set('sku_label', normalizedLabel)
     }
 
+    formData.set('is_pre_order', preOrder ? '1' : '0')
     formData.set('variation_count', String(variations.length))
     variations.forEach((v, i) => {
       formData.set(`variations[${i}][size]`, v.size)
@@ -755,7 +760,7 @@ export default function ProductForm({
           }
           toast.success('Product updated successfully')
           setSuccess(true)
-          window.location.href = '/admin/products/list'
+          window.location.href = preOrder ? '/admin/products/pre-orders' : '/admin/products/list'
         } else {
           const res = await createProduct(formData)
           if (toastId) toast.dismiss(toastId)
@@ -767,6 +772,10 @@ export default function ProductForm({
           commitSkuNumber(normalizedLabel, skuNumber)
           toast.success('Product created successfully')
           setSuccess(true)
+          if (preOrder) {
+            window.location.href = '/admin/products/pre-orders'
+            return
+          }
           setTimeout(() => setSuccess(false), 3000)
           setVariations([emptyVariation()])
           setMainImage(null)
@@ -792,7 +801,7 @@ export default function ProductForm({
       {/* Header */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white px-4 py-5 md:px-6 shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-black">{isEdit ? 'Edit Product' : 'Add Product'}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-black">{isEdit ? 'Edit' : 'Add'} {preOrder ? 'Pre-Order Product' : 'Product'}</h1>
           <p className="mt-1 text-sm font-medium text-stone-600">
             {variations.length} variation{variations.length === 1 ? '' : 's'} · {isEdit ? 'Update product info and variations' : 'Assign a category and add size/color options'}
           </p>
@@ -826,6 +835,14 @@ export default function ProductForm({
               <p className="text-xs text-stone-400">Core info shown across the storefront</p>
             </div>
           </div>
+
+          <label className={`mb-5 flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${preOrder ? 'border-black bg-stone-50' : 'border-stone-300'}`}>
+            <input type="checkbox" checked={preOrder} onChange={(e) => setPreOrder(e.target.checked)} className="mt-0.5 h-4 w-4 accent-black" />
+            <span>
+              <span className="block text-sm font-semibold text-black">Pre-Order (launching soon)</span>
+              <span className="block text-sm text-stone-600">Shows only on the Pre-Order page, not in the shop, until you launch it. Stock is not needed. Sent within 30 working days.</span>
+            </span>
+          </label>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {isEdit ? (

@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 
-async function convertHeicToJpeg(file: File): Promise<File> {
+export async function convertHeicToJpeg(file: File): Promise<File> {
   if (typeof window === "undefined") return file;
   try {
     // Dynamically import heic2any so it doesn't break SSR

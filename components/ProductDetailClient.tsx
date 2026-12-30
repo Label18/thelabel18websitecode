@@ -176,10 +176,10 @@ export default function ProductDetailClient({ product, initialColor }: { product
   return (
     <div className="w-full space-y-6">
       {/* Top Section: Gallery & Variant Selector Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-x-8 lg:gap-x-12 gap-y-6 items-start ${product.description ? "lg:grid-rows-[1fr_auto]" : ""}`}>
 
         {/* Left Column: Gallery */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
+        <div className="lg:col-span-7 lg:h-full flex flex-col gap-4">
           
           {/* Mobile Title & SKU (Visible on mobile/tablet) */}
           <div className="block lg:hidden mb-2">
@@ -201,7 +201,7 @@ export default function ProductDetailClient({ product, initialColor }: { product
             </h1>
           </div>
 
-          <div className="flex flex-col-reverse sm:flex-row gap-4 items-start">
+          <div className="flex flex-col-reverse sm:flex-row gap-4 items-start lg:flex-1">
 
             {/* Left-Side Thumbnails Column (Only Distinct Variations / Colors, NO multi-photos) */}
             {variationGroups.length > 1 && (
@@ -256,7 +256,7 @@ export default function ProductDetailClient({ product, initialColor }: { product
             {/* Main Big Image Container with Pop & Zoom Click */}
             <div 
               onClick={() => setIsModalOpen(true)}
-              className="relative flex-1 aspect-[3/4] max-h-[640px] w-full rounded-2xl overflow-hidden bg-white border border-[#D4AF37]/35 shadow-[0_8px_30px_rgba(212,175,55,0.08)] group cursor-zoom-in select-none"
+              className="relative flex-1 aspect-[3/4] max-h-[640px] lg:aspect-auto lg:max-h-none lg:min-h-[600px] lg:self-stretch w-full rounded-2xl overflow-hidden bg-white border border-[#D4AF37]/35 shadow-[0_8px_30px_rgba(212,175,55,0.08)] group cursor-zoom-in select-none"
             >
 
               {/* Pop & Zoom Button Badge (Top Right) */}
@@ -364,7 +364,8 @@ export default function ProductDetailClient({ product, initialColor }: { product
         </div>
 
         {/* Right Column: Product Info Card */}
-        <div className="lg:col-span-5 flex flex-col rounded-2xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_8px_40px_rgba(0,0,0,0.07)]">
+        <div className={`lg:col-span-5 flex flex-col gap-6 ${product.description ? "lg:row-span-2" : ""}`}>
+        <div className="flex flex-col rounded-2xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_8px_40px_rgba(0,0,0,0.07)]">
 
           {/* Dark Header: Title + SKU + Share */}
           <div className="bg-[#2C1810] px-6 sm:px-8 py-6 sm:py-7 relative overflow-hidden">
@@ -425,6 +426,9 @@ export default function ProductDetailClient({ product, initialColor }: { product
                 productId={product.id}
                 productName={product.name}
                 productImage={product.image_url}
+                categoryId={product.category_id}
+                subCategoryId={product.sub_category_id}
+                isPreOrder={!!product.is_pre_order}
                 variations={variations}
                 selectedColorProp={selectedColor}
                 onColorChange={handleColorChange}
@@ -435,31 +439,8 @@ export default function ProductDetailClient({ product, initialColor }: { product
           </div>
         </div>
 
-      </div>
-
-      {/* Bottom Section: Description & SKU */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-        {/* Description */}
-        {product.description && (
-          <div className="lg:col-span-8 rounded-2xl overflow-hidden border border-[#D4AF37]/25 shadow-sm">
-            <div className="bg-[#2C1810] px-6 py-4 flex items-center gap-3">
-              <div className="w-1 h-5 bg-gradient-to-b from-[#F5E6C8] to-[#C59B27] rounded-full" />
-              <h2 className="text-[10px] uppercase tracking-[0.3em] font-outfit font-semibold text-[#F5E6C8]">
-                Atelier Narrative & Craftsmanship
-              </h2>
-            </div>
-            <div className="bg-white px-6 sm:px-8 py-4 sm:py-5">
-              <p className="text-[#1A1A1A]/80 font-outfit font-light text-sm sm:text-[15px] leading-[2.1] tracking-wide whitespace-pre-line">
-                {product.description}
-              </p>
-            </div>
-          </div>
-        )}
-
         {/* SKU Reference */}
-        <div className={`space-y-4 ${product.description ? "lg:col-span-4" : "lg:col-span-12"}`}>
-          <div className="rounded-2xl overflow-hidden border border-[#D4AF37]/25 shadow-sm">
+        <div className="rounded-2xl overflow-hidden border border-[#D4AF37]/25 shadow-sm">
             <div className="bg-[#2C1810] px-5 py-3.5 flex items-center gap-2">
               <div className="w-1 h-4 bg-gradient-to-b from-[#F5E6C8] to-[#C59B27] rounded-full" />
               <span className="text-[9px] uppercase tracking-[0.3em] font-outfit font-semibold text-[#F5E6C8]/70">
@@ -474,9 +455,26 @@ export default function ProductDetailClient({ product, initialColor }: { product
                 {(activeVariation as any)?.sku || product.sku}
               </span>
             </div>
-          </div>
+        </div>
         </div>
 
+      {/* Description: under the photo on computers, after the buy box on phones */}
+
+        {product.description && (
+          <div className="lg:col-span-7 lg:col-start-1 lg:row-start-2 rounded-2xl overflow-hidden border border-[#D4AF37]/25 shadow-sm">
+            <div className="bg-[#2C1810] px-6 py-4 flex items-center gap-3">
+              <div className="w-1 h-5 bg-gradient-to-b from-[#F5E6C8] to-[#C59B27] rounded-full" />
+              <h2 className="text-[10px] uppercase tracking-[0.3em] font-outfit font-semibold text-[#F5E6C8]">
+                Atelier Narrative & Craftsmanship
+              </h2>
+            </div>
+            <div className="bg-white px-6 sm:px-8 py-4 sm:py-5">
+              <p className="text-[#1A1A1A]/80 font-outfit font-light text-sm sm:text-[15px] leading-[1.8] tracking-wide whitespace-pre-line">
+                {product.description}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Lightbox Pop-up Zoom & Fullscreen Viewer Modal */}

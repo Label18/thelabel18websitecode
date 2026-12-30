@@ -45,7 +45,7 @@ export default function BrandPhilosophy() {
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#F5E6C8] text-[9px] sm:text-[10px] uppercase tracking-[0.25em] font-medium mb-3">
             The Label 18 • Delivery Promise
           </div>
-          <h2 className="font-outfit text-xl sm:text-2xl md:text-3xl font-light tracking-wide text-white">
+          <h2 className="heading-font text-xl sm:text-2xl md:text-3xl font-light tracking-wide text-white">
             Luxury Delivered{" "}
             <span className="font-semibold text-transparent bg-clip-text bg-gradient-to-r from-[#F5E6C8] via-[#E6C35C] to-[#C59B27]">
               To Your Door

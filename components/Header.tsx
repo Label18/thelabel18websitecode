@@ -152,7 +152,7 @@ export default function Header() {
           </div>
 
           {/* Center: Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-8 xl:gap-11">
+          <nav className="hidden xl:flex items-center gap-7">
             <Link
               href="/"
               className="group relative text-white/90 hover:text-[#d4af37] transition-colors duration-300 font-outfit font-medium text-[11px] tracking-[0.22em] uppercase py-2 whitespace-nowrap"
@@ -171,6 +171,14 @@ export default function Header() {
               className="group relative text-white/90 hover:text-[#d4af37] transition-colors duration-300 font-outfit font-medium text-[11px] tracking-[0.22em] uppercase py-2 whitespace-nowrap"
             >
               Shop
+              <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-[1px] bg-[#d4af37] transition-all duration-300 ease-out group-hover:w-full opacity-80" />
+            </Link>
+
+            <Link
+              href="/pre-order"
+              className="group relative text-white/90 hover:text-[#d4af37] transition-colors duration-300 font-outfit font-medium text-[11px] tracking-[0.22em] uppercase py-2 whitespace-nowrap"
+            >
+              Pre-Order
               <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-[1px] bg-[#d4af37] transition-all duration-300 ease-out group-hover:w-full opacity-80" />
             </Link>
 
@@ -245,7 +253,7 @@ export default function Header() {
 
             {/* Desktop User Account / Sign In */}
             {user ? (
-              <div className="relative hidden lg:block" ref={userMenuRef}>
+              <div className="relative hidden xl:block" ref={userMenuRef}>
                 <button
                   onClick={() => setIsUserMenuOpen((v) => !v)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:border-[#d4af37] hover:text-[#d4af37] transition-all"
@@ -280,7 +288,7 @@ export default function Header() {
             ) : (
               <button
                 onClick={() => setIsLoginOpen(true)}
-                className="hidden lg:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-[#d4af37]/40 bg-[#d4af37]/10 hover:bg-[#d4af37] text-white hover:text-black transition-all text-[11px] tracking-[0.15em] uppercase font-medium"
+                className="hidden xl:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-[#d4af37]/40 bg-[#d4af37]/10 hover:bg-[#d4af37] text-white hover:text-black transition-all text-[11px] tracking-[0.15em] uppercase font-medium"
               >
                 <User className="w-3.5 h-3.5" />
                 <span>Sign In</span>
@@ -291,7 +299,7 @@ export default function Header() {
             <button
               onClick={() => setIsMenuOpen(true)}
               aria-label="Open Navigation Menu"
-              className="lg:hidden p-1.5 text-white hover:text-[#d4af37] transition-colors focus:outline-none"
+              className="xl:hidden p-1.5 text-white hover:text-[#d4af37] transition-colors focus:outline-none"
             >
               <Menu className="w-6 h-6" />
             </button>
@@ -304,13 +312,13 @@ export default function Header() {
       <div
         onClick={() => setIsMenuOpen(false)}
         aria-hidden="true"
-        className={`lg:hidden fixed inset-0 z-[110] bg-black/70 backdrop-blur-sm transition-opacity duration-500 ${
+        className={`xl:hidden fixed inset-0 z-[110] bg-black/70 backdrop-blur-sm transition-opacity duration-500 ${
           isMenuOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         }`}
       />
 
       <aside
-        className={`lg:hidden fixed top-0 right-0 z-[120] h-[100dvh] w-[86%] max-w-[360px] bg-[#0c0c0c] border-l border-white/10 shadow-2xl flex flex-col transition-transform duration-500 ease-out ${
+        className={`xl:hidden fixed top-0 right-0 z-[120] h-[100dvh] w-[86%] max-w-[360px] bg-[#0c0c0c] border-l border-white/10 shadow-2xl flex flex-col transition-transform duration-500 ease-out ${
           isMenuOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >
@@ -372,6 +380,14 @@ export default function Header() {
                 onNavigate={() => setIsMenuOpen(false)}
               />
             </div>
+
+            <Link
+              href="/pre-order"
+              onClick={() => setIsMenuOpen(false)}
+              className="py-3 border-b border-white/5 text-white/90 hover:text-[#d4af37] transition-colors font-light"
+            >
+              Pre-Order
+            </Link>
 
             <Link
               href="/video"

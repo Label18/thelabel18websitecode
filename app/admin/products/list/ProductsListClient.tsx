@@ -504,7 +504,6 @@ export default function ProductsListClient({ products }: { products: ProductRow[
               <th className="px-6 py-3 font-semibold">Product Name</th>
               <th className="px-6 py-3 font-semibold">Category</th>
               <th className="px-6 py-3 font-semibold">Sub Category</th>
-              <th className="px-6 py-3 font-semibold">Sub Sub Category</th>
               <th className="px-6 py-3 font-semibold">Stock</th>
               <th className="px-6 py-3 font-semibold">Status</th>
               <th className="px-6 py-3 font-semibold text-right">Actions</th>
@@ -543,7 +542,6 @@ export default function ProductsListClient({ products }: { products: ProductRow[
                     <td className="px-6 py-3.5 font-semibold text-black">{p.name}</td>
                     <td className="px-6 py-3.5 text-stone-600">{p.category?.name || '—'}</td>
                     <td className="px-6 py-3.5 text-stone-600">{p.sub_category?.name || '—'}</td>
-                    <td className="px-6 py-3.5 text-stone-600">{p.sub_sub_category?.name || '—'}</td>
                     <td className="px-6 py-3.5 text-stone-600">{totalStock(p)}</td>
                     <td className="px-6 py-3.5">
                       <StatusToggle
@@ -603,7 +601,7 @@ export default function ProductsListClient({ products }: { products: ProductRow[
                   </tr>
                   {isOpen && (
                     <tr>
-                      <td colSpan={10} className="bg-stone-50/60 px-0 py-0">
+                      <td colSpan={9} className="bg-stone-50/60 px-0 py-0">
                         <VariationsPanel variations={p.variations} />
                       </td>
                     </tr>
@@ -614,7 +612,7 @@ export default function ProductsListClient({ products }: { products: ProductRow[
 
             {filteredProducts.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-6 py-12 text-center text-sm text-stone-500">
+                <td colSpan={9} className="px-6 py-12 text-center text-sm text-stone-500">
                   {products.length === 0
                     ? 'No products yet.'
                     : 'No products match your search or filters.'}

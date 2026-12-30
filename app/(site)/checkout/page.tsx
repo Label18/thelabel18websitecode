@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,6 +13,13 @@ import {
   verifyPaymentAction,
   markPaymentAbandonedAction,
 } from "@/app/(site)/checkout/actions";
+import OfferNotice from "@/components/OfferNotice";
+import OrderPriceLines from "@/components/OrderPriceLines";
+import SaleReminder from "@/components/SaleReminder";
+import { ShippingTimeRows } from "@/components/ShippingBadge";
+import { orderableStock, PRE_ORDER_TIME } from "@/lib/pre-orders";
+import { applyOffers, isOnSale } from "@/lib/offers";
+import { useOffers } from "@/lib/use-offers";
 import toast from "react-hot-toast";
 import { payableWithShipping } from "@/lib/shipping-pricing";
 import { Sparkles, ShieldCheck, Lock, CheckCircle2, ArrowRight } from "lucide-react";
@@ -61,7 +68,7 @@ type CartRow = {
   quantity: number;
   product_id: string;
   variation_id: string | null;
-  products: { id: string; name: string; image_url: string | null } | null;
+  products: { id: string; name: string; image_url: string | null; category_id: string | null; sub_category_id: string | null; is_pre_order: boolean | null } | null;
   product_variations: {
     id: string;
     price: number;
@@ -74,7 +81,7 @@ type CartRow = {
 };
 
 export default function CheckoutPage() {
-  const { user, loading: authLoading, openLoginModal } = useAuth();
+  const { user, loading: authLoading, openLoginModal, waitForCart } = useAuth();
   const router = useRouter();
   const supabase = createClient();
 
@@ -119,12 +126,13 @@ export default function CheckoutPage() {
       return;
     }
     setLoading(true);
+    await waitForCart();
 
     const [{ data: cartData, error: cartErr }, addressList] = await Promise.all([
       supabase
         .from("cart_items")
         .select(
-          "id, quantity, product_id, variation_id, products(id, name, image_url), product_variations(id, price, color, size, image_url, image_urls, stock_quantity)"
+          "id, quantity, product_id, variation_id, products(id, name, image_url, category_id, sub_category_id, is_pre_order), product_variations(id, price, color, size, image_url, image_urls, stock_quantity)"
         )
         .eq("user_id", user.id),
       getAddresses(user.id),
@@ -136,7 +144,7 @@ export default function CheckoutPage() {
     setSelectedAddressId(def?.id ?? null);
 
     setLoading(false);
-  }, [user, supabase]);
+  }, [user, supabase, waitForCart]);
 
   useEffect(() => {
     if (!authLoading) loadData();
@@ -146,7 +154,30 @@ export default function CheckoutPage() {
     (sum, item) => sum + Number(item.product_variations?.price ?? 0) * item.quantity,
     0
   );
-  const total = payableWithShipping(subtotal, discount, shippingAmount);
+  const { offers, loading: offersLoading, failed: offersFailed } = useOffers();
+  const lines = useMemo(
+    () =>
+      items.map((item) => ({
+        key: item.id,
+        productId: item.product_id,
+        categoryId: item.products?.category_id ?? null,
+        subCategoryId: item.products?.sub_category_id ?? null,
+        name: item.products?.name ?? "Product",
+        detail: [item.product_variations?.color, item.product_variations?.size, item.products?.is_pre_order && "Pre-Order"].filter(Boolean).join(" / "),
+        price: Number(item.product_variations?.price ?? 0),
+        quantity: item.quantity,
+        isPreOrder: !!item.products?.is_pre_order,
+      })),
+    [items]
+  );
+  const offerResult = useMemo(() => applyOffers(lines, offers), [lines, offers]);
+  const hasSaleItem = lines.some((line) => isOnSale(line, offers));
+  // A free-item offer replaces any coupon.
+  const hasOfferDiscount = offerResult.discount > 0;
+  const activeCoupon = hasOfferDiscount ? null : appliedCoupon;
+  const couponDiscount = hasOfferDiscount ? 0 : discount;
+  const total = payableWithShipping(subtotal, offerResult.discount + couponDiscount, shippingAmount);
+  const offersReady = !offersLoading && !offersFailed;
 
   async function handleAddAddress(input: AddressInput) {
     if (!user) return;
@@ -251,13 +282,13 @@ export default function CheckoutPage() {
   }
 
   async function handlePlaceOrder() {
-    if (!user || !selectedAddressId || !shippingReady) return;
+    if (!user || !selectedAddressId || !shippingReady || !offersReady) return;
     setPlacing(true);
     setPlaceError(null);
 
     try {
       for (const item of items) {
-        const stock = item.product_variations?.stock_quantity ?? 0;
+        const stock = orderableStock(item.product_variations?.stock_quantity, item.products?.is_pre_order);
         if (stock < item.quantity) {
           throw new Error(
             `"${item.products?.name}" only has ${stock} left in stock. Please adjust your cart.`
@@ -266,7 +297,7 @@ export default function CheckoutPage() {
       }
 
       const [checkout, scriptLoaded] = await Promise.all([
-        startCheckoutAction({ addressId: selectedAddressId, appliedCoupon, expectedShippingAmount: shippingAmount }),
+        startCheckoutAction({ addressId: selectedAddressId, appliedCoupon: activeCoupon, expectedShippingAmount: shippingAmount, expectedOfferDiscount: offerResult.discount }),
         loadRazorpayCheckout(),
       ]);
 
@@ -365,6 +396,8 @@ export default function CheckoutPage() {
             </button>
           </div>
         ) : (
+          <>
+          <OfferNotice groups={offerResult.groups} unused={offerResult.unused} />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
             {/* Left: Address + Items */}
             <div className="lg:col-span-7 space-y-6 sm:space-y-8">
@@ -460,7 +493,7 @@ export default function CheckoutPage() {
                         className="flex items-center gap-4 bg-[#F8F6F0]/50 border border-neutral-100 rounded-xl p-3"
                       >
                         <div className="relative w-14 h-16 flex-shrink-0 rounded-lg overflow-hidden bg-white border border-neutral-200">
-                          {image && <Image src={image} alt={product?.name ?? ""} fill className="object-cover" sizes="100vw" />}
+                          {image && <Image src={image} alt={product?.name ?? ""} fill className="object-cover" sizes="56px" />}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs sm:text-[13px] font-outfit font-semibold uppercase tracking-wide text-[#1A1A1A] truncate">
@@ -469,6 +502,14 @@ export default function CheckoutPage() {
                           <p className="text-[10px] text-[#1A1A1A]/60 font-outfit mt-0.5">
                             {[variation?.color, variation?.size].filter(Boolean).join(" / ")} · Qty {item.quantity}
                           </p>
+                          {product?.is_pre_order && (
+                            <p className="mt-1 inline-block rounded-full bg-[#111111] px-2.5 py-0.5 text-xs font-outfit font-semibold text-[#E6C35C]">Pre-Order · {PRE_ORDER_TIME}</p>
+                          )}
+                          {offerResult.freeByKey[item.id] > 0 && (
+                            <p className="mt-1 inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-outfit font-semibold text-emerald-700">
+                              {offerResult.freeByKey[item.id] === item.quantity ? "Free" : `${offerResult.freeByKey[item.id]} free`}
+                            </p>
+                          )}
                         </div>
                         <p className="text-xs sm:text-sm font-outfit font-bold text-[#9c7d23] whitespace-nowrap">
                           ₹{(price * item.quantity).toLocaleString()}
@@ -492,7 +533,9 @@ export default function CheckoutPage() {
 
                 {/* Coupon Box */}
                 <div>
-                  {appliedCoupon ? (
+                  {hasOfferDiscount ? (
+                    <p className="text-xs font-outfit text-[#1A1A1A]/70">Coupons cannot be used together with a free-item offer.</p>
+                  ) : appliedCoupon ? (
                     <div className="flex items-center justify-between bg-[#D4AF37]/10 border border-[#D4AF37]/40 rounded-full px-4 py-2">
                       <span className="text-xs font-outfit font-semibold text-[#9c7d23] tracking-wide">
                         ✦ {appliedCoupon} APPLIED
@@ -521,21 +564,18 @@ export default function CheckoutPage() {
                       </button>
                     </div>
                   )}
-                  {couponError && (
+                  {couponError && !hasOfferDiscount && (
                     <p className="text-[10px] text-red-600 font-outfit mt-1.5 pl-2">{couponError}</p>
                   )}
                 </div>
 
                 {/* Cost Breakdown */}
                 <div className="space-y-2 text-xs sm:text-sm font-outfit font-light border-t border-neutral-100 pt-3">
-                  <div className="flex justify-between text-[#1A1A1A]/70">
-                    <span>Subtotal</span>
-                    <span className="font-semibold text-[#1A1A1A]">₹{subtotal.toLocaleString()}</span>
-                  </div>
-                  {discount > 0 && (
+                  <OrderPriceLines items={lines} groups={offerResult.groups} />
+                  {couponDiscount > 0 && (
                     <div className="flex justify-between text-[#9c7d23] font-medium">
                       <span>Exclusive Discount</span>
-                      <span>−₹{discount.toLocaleString()}</span>
+                      <span>−₹{couponDiscount.toLocaleString()}</span>
                     </div>
                   )}
 <div className="flex justify-between items-center text-[#1A1A1A]/70 text-xs">
@@ -544,6 +584,7 @@ export default function CheckoutPage() {
     {shippingReady ? `₹${shippingAmount.toLocaleString('en-IN')}` : selectedAddressId ? (shippingQuote?.error ? 'Unavailable' : 'Calculating…') : 'Select address'}
   </span>
 </div>
+                  <ShippingTimeRows items={lines} />
                 </div>
 
                 <div className="pt-3 border-t border-neutral-100 flex justify-between items-baseline font-outfit">
@@ -551,14 +592,17 @@ export default function CheckoutPage() {
                   <span className="text-xl sm:text-2xl font-bold text-[#9c7d23]">{shippingReady ? `₹${total.toLocaleString()}` : "—"}</span>
                 </div>
 
+                {hasSaleItem && <SaleReminder />}
+
                 {shippingQuote?.addressId === selectedAddressId && shippingQuote.error && <p role="alert" className="text-xs text-red-600">{shippingQuote.error} <button type="button" className="underline" onClick={() => { setShippingQuote(null); setQuoteAttempt(v => v + 1); }}>Retry</button></p>}
+                {offersFailed && <p role="alert" className="text-xs text-red-600 font-outfit">Could not load current offers. Please refresh the page.</p>}
                 {placeError && (
                   <p className="text-xs text-red-600 font-outfit">{placeError}</p>
                 )}
 
                 <button
                   onClick={handlePlaceOrder}
-                  disabled={placing || !selectedAddressId || !shippingReady}
+                  disabled={placing || !selectedAddressId || !shippingReady || !offersReady}
                   className="w-full py-4 rounded-full bg-gradient-to-r from-[#F5E6C8] via-[#E6C35C] to-[#D4AF37] text-black font-bold text-xs tracking-[0.18em] uppercase shadow-[0_4px_20px_rgba(212,175,55,0.4)] hover:shadow-[0_6px_25px_rgba(212,175,55,0.6)] transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   <span>{placing ? "Securing Order..." : !shippingReady ? "Select address and confirm shipping" : `Pay ₹${total.toLocaleString()} Securely`}</span>
@@ -572,6 +616,7 @@ export default function CheckoutPage() {
               </div>
             </div>
           </div>
+          </>
         )}
       </div>
 

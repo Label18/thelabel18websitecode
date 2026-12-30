@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "@/components/HoverPrefetchLink";
-import { getProductById, getRelatedProducts } from "@/lib/supabase/products";
+import { getMatchingProducts, getProductById, getRelatedProducts } from "@/lib/supabase/products";
 import { getCategoriesTreeOrThrow } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
+import SuggestionRow from "@/components/SuggestionRow";
 import ProductDetailWithColor from "@/components/ProductDetailWithColor";
 import { ArrowRight } from "lucide-react";
 
@@ -25,9 +26,10 @@ export default async function ProductPage({ params }: Props) {
   const product = await getProductById(id);
   if (!product) notFound();
 
-  const [categories, related] = await Promise.all([
+  const [categories, related, matching] = await Promise.all([
     getCategoriesTreeOrThrow(),
     getRelatedProducts(product, 15),
+    getMatchingProducts(product),
   ]);
 
   const category = categories.find((c) => c.id === product.category_id);
@@ -71,20 +73,26 @@ export default async function ProductPage({ params }: Props) {
         {/* Product Details, Image Gallery & Variations Client Component */}
         <ProductDetailWithColor product={product} />
 
+        {matching.length > 0 && (
+          <SuggestionRow title="Complete the" highlight="Look" text="Pieces that go well with this one">
+            {matching.map((p) => <ProductCard key={p.id} product={p} />)}
+          </SuggestionRow>
+        )}
+
         {/* Related Products Section ("You May Also Like") */}
         {related.length > 0 && (
           <div className="mt-6 pt-4 border-t border-[#D4AF37]/25">
             <div className="flex flex-col items-center text-center mb-6">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#9c7d23] text-[9.5px] tracking-[0.25em] uppercase font-outfit font-semibold mb-3">
                 
-                <span>The Label 18 • Complete The Ensemble</span>
+                <span>The Label 18 • Similar Styles</span>
               </div>
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-serif text-[#1A1A1A] tracking-wider uppercase font-normal">
                 YOU MAY ALSO <span className="text-[#9c7d23]">LIKE</span>
               </h2>
               <div className="w-10 h-[1.5px] bg-[#D4AF37]/60 my-3" />
               <p className="text-xs tracking-[0.2em] uppercase font-outfit text-[#1A1A1A]/60">
-                Curated royal couture to accompany this piece
+                More pieces like this one
               </p>
             </div>
 

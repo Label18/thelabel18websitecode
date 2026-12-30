@@ -26,7 +26,7 @@ export default function MiniCartButton({
   size?: string | null;
   inStock?: boolean;
 }) {
-  const { user, addToCart, refreshCart } = useAuth();
+  const { user, addToCart } = useAuth();
   const guest = useGuestCartWishlist();
   const [added, setAdded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -38,16 +38,17 @@ export default function MiniCartButton({
     if (!variationId || !inStock || loading) return;
 
     if (user) {
+      // Show it at once and save in the background; undo it if saving fails.
       setLoading(true);
+      setAdded(true);
+      const message = toast.success("Added to cart");
+      setTimeout(() => setAdded(false), 2000);
       try {
         await addToCart(productId, variationId, 1);
-        await refreshCart();
-        setAdded(true);
-        toast.success("Added to cart");
-        setTimeout(() => setAdded(false), 2000);
       } catch (err) {
         console.error("Add to cart failed:", err);
-        toast.error("Couldn't add to cart. Please try again.");
+        setAdded(false);
+        toast.error("Couldn't add to cart. Please try again.", { id: message });
       } finally {
         setLoading(false);
       }
@@ -80,10 +81,10 @@ export default function MiniCartButton({
       disabled={disabled}
       title={!inStock ? "Out of stock" : "Add to cart"}
       className={`transition-colors focus:outline-none ${
-        disabled
-          ? "text-[#1A1A1A]/20 cursor-not-allowed"
-          : added
+        added
           ? "text-[#9c7d23]"
+          : disabled
+          ? "text-[#1A1A1A]/20 cursor-not-allowed"
           : "hover:text-[#9c7d23]"
       }`}
     >

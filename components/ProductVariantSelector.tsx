@@ -6,12 +6,21 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useGuestCartWishlist } from "@/contexts/GuestCartWishlistContext";
 import { toast } from "react-hot-toast";
 import WishlistButton from "@/components/WishlistButton";
+import ShippingBadge from "@/components/ShippingBadge";
+import SaleReminder from "@/components/SaleReminder";
+import { ProductOfferBox } from "@/components/OfferTag";
+import { useOffers } from "@/lib/use-offers";
+import { isOnSale } from "@/lib/offers";
+import { PRE_ORDER_TIME } from "@/lib/pre-orders";
 import { ShoppingBag, CheckCircle2, Truck, BadgeCheck, Tag } from "lucide-react";
 
 export default function ProductVariantSelector({
   productId,
   productName,
   productImage,
+  categoryId = null,
+  subCategoryId = null,
+  isPreOrder = false,
   variations = [],
   selectedColorProp,
   onColorChange,
@@ -21,14 +30,19 @@ export default function ProductVariantSelector({
   productId: string;
   productName?: string;
   productImage?: string | null;
+  categoryId?: string | null;
+  subCategoryId?: string | null;
+  isPreOrder?: boolean;
   variations?: ProductVariation[];
   selectedColorProp?: string | null;
   onColorChange?: (color: string | null) => void;
   onVariantChange?: (variant: ProductVariation | null) => void;
   onRequireLogin?: (reason?: string) => void;
 }) {
-  const { user, addToCart, refreshCart } = useAuth();
+  const { user, addToCart } = useAuth();
   const guest = useGuestCartWishlist();
+  const { offers } = useOffers();
+  const onSale = isOnSale({ productId, categoryId, subCategoryId }, offers);
 
   const sizes = useMemo(
     () => [...new Set(variations.map((v) => v.size).filter(Boolean))] as string[],
@@ -123,14 +137,15 @@ export default function ProductVariantSelector({
 
     if (user) {
       setCartError(null);
+      // Show it at once and save in the background; undo it if saving fails.
       setAdding(true);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 2000);
       try {
         await addToCart(productId, activeVariation.id, 1);
-        await refreshCart();
-        setAdded(true);
-        setTimeout(() => setAdded(false), 2000);
       } catch (err) {
         console.error("Add to cart failed:", err);
+        setAdded(false);
         setCartError("Couldn't add to cart. Please try again.");
       } finally {
         setAdding(false);
@@ -193,9 +208,24 @@ export default function ProductVariantSelector({
         </p>
       </div>
 
+      {/* ── Offer (only while one covers this product) ── */}
+      <ProductOfferBox product={{ productId, categoryId, subCategoryId }} className="pt-4" />
+
+      {/* ── Shipping Time ── */}
+      <div className="pt-4">
+        <ShippingBadge size="lg" preOrder={isPreOrder} />
+      </div>
+
       {/* ── Stock Status ── */}
       <div className="py-4 border-b border-[#D4AF37]/15">
-        {activeVariation ? (
+        {activeVariation && isPreOrder ? (
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 rounded-full bg-[#9c7d23] flex-shrink-0" />
+            <span className="text-sm font-outfit font-semibold text-[#7D631A]">
+              Pre-Order: made after you order and sent within {PRE_ORDER_TIME.toLowerCase()}
+            </span>
+          </div>
+        ) : activeVariation ? (
           inStock ? (
             activeVariation.stock_quantity <= 5 ? (
               <div className="flex items-center gap-2.5">
@@ -305,6 +335,9 @@ export default function ProductVariantSelector({
         <p className="text-[11px] font-outfit text-red-600 tracking-wide pt-1">{cartError}</p>
       )}
 
+      {/* ── Sale Reminder (only while an offer covers this product) ── */}
+      {onSale && <SaleReminder className="mt-5" />}
+
       {/* ── Add to Cart + Wishlist ── */}
       <div className="pt-5 flex gap-3">
         <button
@@ -314,7 +347,7 @@ export default function ProductVariantSelector({
             activeVariation && inStock
               ? "bg-gradient-to-r from-[#F5E6C8] via-[#E6C35C] to-[#C59B27] text-black shadow-[0_6px_24px_rgba(212,175,55,0.35)] hover:shadow-[0_8px_32px_rgba(212,175,55,0.5)] hover:brightness-105 active:scale-[0.98]"
               : "bg-[#1A1A1A]/8 text-[#1A1A1A]/30 cursor-not-allowed"
-          } ${adding ? "opacity-70 cursor-wait" : ""}`}
+          } ${adding && !added ? "opacity-70 cursor-wait" : ""}`}
         >
           {added ? (
             <>
@@ -328,7 +361,7 @@ export default function ProductVariantSelector({
           ) : (
             <>
               <ShoppingBag className="w-4 h-4" />
-              <span>Add To Bag</span>
+              <span>{isPreOrder ? "Pre-Order Now" : "Add To Bag"}</span>
             </>
           )}
         </button>

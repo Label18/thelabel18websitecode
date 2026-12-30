@@ -1,108 +1,24 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
 import Link from "@/components/HoverPrefetchLink";
 import Image from "next/image";
+import type { Banner } from "@/lib/banners";
 import { CategoryTree } from "@/lib/categories";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 
 interface HeroBannerProps {
+  banners: Banner[];
   clothingCategory?: CategoryTree;
   jewelleryCategory?: CategoryTree;
 }
 
 /**
- * Flagship Full-Width Moving Hero Banner for The Label 18
- *
- * Requirements:
- * 1. Desktop: Left-side text positioned gracefully in the vertical center as before.
- * 2. Mobile: Well-designed, bottom-aligned layout with crisp legibility,
- *    centered models, and side-by-side action buttons.
- * 3. Exactly the 4 requested elements in refined, small text size:
- *    - Title: IMPERIAL PALATIAL / ROYAL COUTURE
- *    - Description: Handcrafted Palatial Lehengas...
- *    - Buttons: EXPLORE CLOTHING + FINE JEWELLERY
- *    - Photo Scrolling: PHOTO 01 OF 02 / + ROYAL COUTURE EDITION
+ * Full-width moving banner. The photos, texts and buttons come from Admin > Home Banner.
+ * Computers: text on the left. Phones: text at the bottom, over the photo.
  */
-export const heroSlides = [
-  {
-    id: "royal-palace-group",
-    line1: "IMPERIAL PALATIAL",
-    line2: "ROYAL COUTURE",
-    subtitle:
-      "Handcrafted Palatial Lehengas, Handloom Silks & 22K Traditional Polki Jewellery curated for royal celebrations.",
-    ctaPrimary: "EXPLORE CLOTHING",
-    ctaSecondary: "+ FINE JEWELLERY",
-    editionLabel: "+ ROYAL COUTURE EDITION",
-    desktopImage: "/bannersections1.webp",
-    mobileImage: "/bannersections1.webp",
-    desktopPosition: "object-[center_top]",
-    mobilePosition: "object-[85%_top]",
-    glow: "rgba(212, 175, 55, 0.32)",
-  },
-  {
-    id: "lilac-palace-saree",
-    line1: "ARTISANAL LILAC",
-    line2: "PALACE SAREE",
-    subtitle:
-      "Handcrafted Lilac Embroidered Silks & Palatial Twilight Elegance.",
-    ctaPrimary: "EXPLORE CLOTHING",
-    ctaSecondary: "+ FINE JEWELLERY",
-    editionLabel: "+ ROYAL COUTURE EDITION",
-    desktopImage: "/bannersections2.webp",
-    mobileImage: "/bannersections2.webp",
-    desktopPosition: "object-[center_top]",
-    mobilePosition: "object-[62%_top]",
-    glow: "rgba(212, 175, 55, 0.32)",
-  },
-  {
-    id: "azure-palace-saree",
-    line1: "AZURE ELEGANCE",
-    line2: "PALACE SAREE",
-    subtitle:
-      "Handcrafted Blue Embroidered Silks & Palatial Elegance.",
-    ctaPrimary: "EXPLORE CLOTHING",
-    ctaSecondary: "+ FINE JEWELLERY",
-    editionLabel: "+ ROYAL COUTURE EDITION",
-    desktopImage: "/hero_slide_1.webp",
-    mobileImage: "/hero_slide_1.webp",
-    desktopPosition: "object-[center_top]",
-    mobilePosition: "object-[75%_top]",
-    glow: "rgba(212, 175, 55, 0.32)",
-  },
-  {
-    id: "crimson-royal-couture",
-    line1: "CRIMSON PALATIAL",
-    line2: "ROYAL COUTURE",
-    subtitle:
-      "Handcrafted Crimson Lehengas, Handloom Silks & 22K Traditional Polki Jewellery curated for royal celebrations.",
-    ctaPrimary: "EXPLORE CLOTHING",
-    ctaSecondary: "+ FINE JEWELLERY",
-    editionLabel: "+ ROYAL COUTURE EDITION",
-    desktopImage: "/hero_slide_4_fixed.webp",
-    mobileImage: "/hero_slide_4_fixed.webp",
-    desktopPosition: "object-[center_top]",
-    mobilePosition: "object-[75%_top]",
-    glow: "rgba(212, 175, 55, 0.32)",
-  },
-  {
-    id: "amethyst-regal-gown",
-    line1: "AMETHYST REGAL",
-    line2: "EVENING COUTURE",
-    subtitle:
-      "Majestic Purple Embroideries and Regal Silks capturing the essence of twilight celebrations.",
-    ctaPrimary: "EXPLORE CLOTHING",
-    ctaSecondary: "+ FINE JEWELLERY",
-    editionLabel: "+ ROYAL COUTURE EDITION",
-    desktopImage: "/hero_slide_3.webp",
-    mobileImage: "/hero_slide_3.webp",
-    desktopPosition: "object-[center_top]",
-    mobilePosition: "object-[75%_top]",
-    glow: "rgba(212, 175, 55, 0.32)",
-  },
-];
-
-export default function HeroBanner({ clothingCategory, jewelleryCategory }: HeroBannerProps) {
+export default function HeroBanner({ banners, clothingCategory, jewelleryCategory }: HeroBannerProps) {
+  const count = banners.length;
   const bannerRef = useRef<HTMLElement>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -110,13 +26,13 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
 
   const nextSlide = useCallback(() => {
     setPreviousSlide(currentSlide);
-    setCurrentSlide((prev) => (prev + 1) % heroSlides.length);
-  }, [currentSlide]);
+    setCurrentSlide((prev) => (prev + 1) % count);
+  }, [currentSlide, count]);
 
   const prevSlide = useCallback(() => {
     setPreviousSlide(currentSlide);
-    setCurrentSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
-  }, [currentSlide]);
+    setCurrentSlide((prev) => (prev - 1 + count) % count);
+  }, [currentSlide, count]);
 
   // Do not download more slides after the visitor scrolls past the banner.
   useEffect(() => {
@@ -131,24 +47,24 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
 
   // Keep automatic advancement only while the banner is on screen.
   useEffect(() => {
-    if (!isVisible) return;
+    if (!isVisible || count < 2) return;
     const slideTimer = setInterval(() => {
       if (document.hidden) return;
       setPreviousSlide(currentSlide);
-      setCurrentSlide((prev) => (prev + 1) % heroSlides.length);
+      setCurrentSlide((prev) => (prev + 1) % count);
     }, 4000);
     return () => clearInterval(slideTimer);
-  }, [currentSlide, isVisible]);
+  }, [currentSlide, isVisible, count]);
 
-  const active = heroSlides[currentSlide];
+  const active = banners[currentSlide] ?? banners[0];
 
-  const primaryHref = clothingCategory
+  const primaryHref = active.button1_link || (clothingCategory
     ? `/categories/${clothingCategory.id}`
-    : "/shop?category=clothing";
+    : "/shop?category=clothing");
 
-  const secondaryHref = jewelleryCategory
+  const secondaryHref = active.button2_link || (jewelleryCategory
     ? `/categories/${jewelleryCategory.id}`
-    : "/shop?category=jewellery";
+    : "/shop?category=jewellery");
 
   return (
     <section
@@ -163,7 +79,7 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
       {/* 1. FULL-WIDTH BACKGROUND CINEMATIC PHOTOS                                 */}
       {/* ========================================================================= */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-        {heroSlides.map((s, idx) => {
+        {banners.map((s, idx) => {
           const isActive = idx === currentSlide;
           // Only mount the current and previous slide for the crossfade.
           if (!isActive && idx !== previousSlide) return null;
@@ -173,20 +89,24 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
               className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${isActive ? "opacity-100 scale-100 z-10" : "opacity-0 scale-105 z-0 pointer-events-none"
                 }`}
             >
+              <picture>
+              {s.mobile_image && <source media="(max-width: 639px)" srcSet={s.mobile_image} />}
               <Image
-                src={s.desktopImage}
-                alt={`${s.line1} ${s.line2} — The Label 18`}
+                src={s.desktop_image}
+                alt={`${s.small_title} ${s.title} — The Label 18`.trim()}
                 fill
                 loading={isActive ? "eager" : "lazy"}
                 fetchPriority={idx === 0 && isActive ? "high" : "auto"}
                 sizes="100vw"
-                className={`object-cover ${s.mobilePosition} sm:object-[center_top] transition-transform duration-[7000ms] ${isActive ? "scale-100" : "scale-105"}`}
+                style={{ "--focus": `${s.mobile_image ? 50 : s.mobile_focus}%` } as CSSProperties}
+                className={`object-cover object-[var(--focus)_top] sm:object-[center_top] transition-transform duration-[7000ms] ${isActive ? "scale-100" : "scale-105"}`}
               />
+              </picture>
 
               {/* Ambient Gold Glow */}
               <div
                 className="absolute -top-1/4 -right-1/4 w-[75vw] h-[75vw] max-w-[750px] max-h-[750px] rounded-full blur-[170px] opacity-40"
-                style={{ background: s.glow }}
+                style={{ background: "rgba(212, 175, 55, 0.32)" }}
               />
             </div>
           );
@@ -221,36 +141,34 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
           {/* ELEMENT 1: TITLE (Small, refined luxury text) */}
           <h1 className="font-outfit uppercase leading-[1.12] mb-2 sm:mb-2.5">
             <span className="block text-xs sm:text-sm md:text-base font-light tracking-[0.2em] text-white/90">
-              {active.line1}
+              {active.small_title}
             </span>
             <span className="block text-lg sm:text-xl md:text-2xl font-bold tracking-[0.12em] text-transparent bg-clip-text bg-gradient-to-r from-[#FFF9EE] via-[#E8C766] to-[#C19623] drop-shadow-[0_2px_14px_rgba(212,175,55,0.4)] mt-0.5">
-              {active.line2}
+              {active.title}
             </span>
           </h1>
 
           {/* ELEMENT 2: DESCRIPTION (Small, crisp text) */}
           <p className="text-white/80 text-[11px] sm:text-xs md:text-[13px] font-light tracking-wide leading-relaxed mb-3.5 sm:mb-4 max-w-sm sm:max-w-md">
-            {active.subtitle}
+            {active.description}
           </p>
 
           {/* ELEMENT 3: BTNS (Side-by-side on mobile, compact on desktop) */}
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 mb-3.5 sm:mb-4">
-            {/* Primary Button: EXPLORE CLOTHING */}
-            <Link
+            {active.button1_text && <Link
               href={primaryHref}
               className="group inline-flex items-center justify-center gap-1.5 py-2.5 sm:py-2.5 sm:px-5 rounded-full bg-gradient-to-r from-[#F5E6C8] via-[#E6C35C] to-[#D4AF37] text-black font-semibold text-[10px] sm:text-[11px] tracking-[0.12em] uppercase shadow-[0_4px_16px_rgba(212,175,55,0.35)] hover:shadow-[0_6px_22px_rgba(212,175,55,0.55)] hover:scale-[1.02] active:scale-95 transition-all duration-300 text-center"
             >
-              <span>{active.ctaPrimary}</span>
+              <span>{active.button1_text}</span>
               <ArrowRight className="w-3 h-3 transition-transform duration-300 group-hover:translate-x-1 hidden sm:inline" />
-            </Link>
+            </Link>}
 
-            {/* Secondary Button: + FINE JEWELLERY */}
-            <Link
+            {active.button2_text && <Link
               href={secondaryHref}
               className="inline-flex items-center justify-center py-2.5 sm:py-2.5 sm:px-5 rounded-full bg-black/70 backdrop-blur-md border border-[#D4AF37]/50 hover:border-[#D4AF37] text-[#F5E6C8] hover:text-white font-medium text-[10px] sm:text-[11px] tracking-[0.12em] uppercase hover:bg-[#D4AF37]/10 active:scale-95 transition-all duration-300 shadow-sm text-center"
             >
-              <span>{active.ctaSecondary}</span>
-            </Link>
+              <span>{active.button2_text}</span>
+            </Link>}
           </div>
 
 
@@ -261,7 +179,7 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
       {/* ========================================================================= */}
       {/* 3. SIDE NAVIGATION ARROWS (Perfectly centered on the edges)              */}
       {/* ========================================================================= */}
-      <div className="absolute inset-y-0 left-0 right-0 z-30 flex items-center justify-between pointer-events-none px-3 sm:px-6 lg:px-10">
+      {count > 1 && <div className="absolute inset-y-0 left-0 right-0 z-30 flex items-center justify-between pointer-events-none px-3 sm:px-6 lg:px-10">
         <button
           onClick={prevSlide}
           aria-label="Previous Slide"
@@ -276,7 +194,7 @@ export default function HeroBanner({ clothingCategory, jewelleryCategory }: Hero
         >
           <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
-      </div>
+      </div>}
     </section>
   );
 }

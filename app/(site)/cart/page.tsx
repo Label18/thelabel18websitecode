@@ -8,6 +8,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useGuestCartWishlist } from "@/contexts/GuestCartWishlistContext";
 import { createClient } from "@/lib/supabase/client";
 import LoginModal from "@/components/LoginModal";
+import CartSuggestions from "@/components/CartSuggestions";
+import OfferNotice from "@/components/OfferNotice";
+import OrderPriceLines from "@/components/OrderPriceLines";
+import SaleReminder from "@/components/SaleReminder";
+import { ShippingTimeRows } from "@/components/ShippingBadge";
+import { orderableStock, PRE_ORDER_TIME } from "@/lib/pre-orders";
+import { applyOffers, isOnSale } from "@/lib/offers";
+import { useOffers } from "@/lib/use-offers";
 import toast from "react-hot-toast";
 import { ArrowRight, ShoppingBag, ShieldCheck, Truck } from "lucide-react";
 
@@ -21,6 +29,9 @@ type CartRow = {
     name: string;
     sku: string;
     image_url: string | null;
+    category_id: string | null;
+    sub_category_id: string | null;
+    is_pre_order: boolean | null;
   } | null;
   product_variations: {
     id: string;
@@ -39,6 +50,8 @@ type CartRow = {
 type DisplayCartItem = {
   key: string;
   productId: string;
+  categoryId: string | null;
+  subCategoryId: string | null;
   variationId: string | null;
   quantity: number;
   name: string;
@@ -48,6 +61,7 @@ type DisplayCartItem = {
   sku: string | null;
   price: number;
   stockQuantity: number | null;
+  isPreOrder: boolean;
 };
 
 export default function CartPage() {
@@ -56,7 +70,8 @@ export default function CartPage() {
     loading: authLoading,
     updateCartQuantity,
     removeFromCart,
-    refreshCart,
+    waitForCart,
+    cartCount,
   } = useAuth();
   const guest = useGuestCartWishlist();
   const supabase = createClient();
@@ -70,6 +85,8 @@ export default function CartPage() {
 
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const redirectToCheckoutRef = useRef(false);
+  // Whose cart is on screen. Later changes load without the full-page spinner.
+  const shownFor = useRef<string | null>(null);
 
   const loadCart = useCallback(async () => {
     if (!user) {
@@ -77,14 +94,15 @@ export default function CartPage() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (shownFor.current !== user.id) setLoading(true);
     setError(null);
+    await waitForCart();
     const { data, error } = await supabase
       .from("cart_items")
       .select(`
         id, quantity, product_id, variation_id, 
         products(
-          id, name, sku, image_url, is_visible,
+          id, name, sku, image_url, is_visible, is_pre_order,
           category_id, sub_category_id, sub_sub_category_id,
           category:categories(is_visible),
           sub_category:sub_categories(is_visible),
@@ -116,9 +134,10 @@ export default function CartPage() {
       });
 
       setRows(validData as unknown as CartRow[]);
+      shownFor.current = user.id;
     }
     setLoading(false);
-  }, [user, supabase]);
+  }, [user, supabase, waitForCart]);
 
   const loadGuestCart = useCallback(async () => {
     if (guest.cart.length === 0) {
@@ -126,7 +145,7 @@ export default function CartPage() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (shownFor.current !== "guest") setLoading(true);
     setError(null);
 
     const productIds = [...new Set(guest.cart.map((i) => i.productId))];
@@ -135,7 +154,7 @@ export default function CartPage() {
       .filter((id): id is string => !!id);
 
     const [{ data: productsData }, { data: variationsData }] = await Promise.all([
-      supabase.from("products").select("id, name, sku, image_url").in("id", productIds),
+      supabase.from("products").select("id, name, sku, image_url, category_id, sub_category_id, is_pre_order").in("id", productIds),
       variationIds.length > 0
         ? supabase
             .from("product_variations")
@@ -153,6 +172,8 @@ export default function CartPage() {
       return {
         key: `${item.productId}-${item.variationId ?? "none"}`,
         productId: item.productId,
+        categoryId: dbProduct?.category_id ?? null,
+        subCategoryId: dbProduct?.sub_category_id ?? null,
         variationId: item.variationId,
         quantity: item.quantity,
         name: dbProduct?.name ?? item.name,
@@ -161,11 +182,13 @@ export default function CartPage() {
         size: dbVar?.size ?? item.size ?? null,
         sku: dbVar?.sku ?? dbProduct?.sku ?? null,
         price: Number(dbVar?.price ?? item.price),
-        stockQuantity: dbVar?.stock_quantity ?? null,
+        stockQuantity: dbVar ? orderableStock(dbVar.stock_quantity, dbProduct?.is_pre_order) : null,
+        isPreOrder: !!dbProduct?.is_pre_order,
       };
     });
 
     setGuestDisplayItems(display);
+    shownFor.current = "guest";
     setLoading(false);
   }, [guest.cart, supabase]);
 
@@ -203,6 +226,8 @@ export default function CartPage() {
         return {
           key: item.id,
           productId: item.product_id,
+          categoryId: product?.category_id ?? null,
+          subCategoryId: product?.sub_category_id ?? null,
           variationId: item.variation_id,
           quantity: item.quantity,
           name: product?.name ?? "Product",
@@ -211,7 +236,8 @@ export default function CartPage() {
           size: variation?.size ?? null,
           sku: variation?.sku ?? null,
           price: Number(variation?.price ?? 0),
-          stockQuantity: variation?.stock_quantity ?? null,
+          stockQuantity: variation ? orderableStock(variation.stock_quantity, product?.is_pre_order) : null,
+          isPreOrder: !!product?.is_pre_order,
         };
       });
     }
@@ -225,7 +251,6 @@ export default function CartPage() {
       if (user) {
         await updateCartQuantity(item.key, next);
         await loadCart();
-        await refreshCart();
       } else {
         guest.updateQuantity(item.productId, item.variationId, next);
         setGuestDisplayItems((prev) => 
@@ -245,7 +270,6 @@ export default function CartPage() {
       if (user) {
         await removeFromCart(item.key);
         await loadCart();
-        await refreshCart();
       } else {
         guest.removeFromCart(item.productId, item.variationId);
         setGuestDisplayItems((prev) => prev.filter((i) => i.key !== item.key));
@@ -269,7 +293,18 @@ export default function CartPage() {
     router.push("/checkout");
   }
 
+  // A suggested product was added on this page: show it in the list.
+  useEffect(() => {
+    if (user && shownFor.current === user.id && pendingIds.size === 0) loadCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the number of items changes
+  }, [cartCount]);
+
+  const pieces = displayItems.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = displayItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const { offers, loading: offersLoading } = useOffers();
+  const offerResult = useMemo(() => applyOffers(displayItems, offers), [displayItems, offers]);
+  const total = Math.round((subtotal - offerResult.discount) * 100) / 100;
+  const hasSaleItem = displayItems.some((item) => isOnSale(item, offers));
   const hasOutOfStockItem = displayItems.some((item) => (item.stockQuantity ?? 1) <= 0);
 
   return (
@@ -310,7 +345,7 @@ export default function CartPage() {
 
           <div className="inline-flex items-center gap-2 mt-3 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-white/70 text-[10px] font-mono tracking-widest">
             <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] animate-pulse" />
-            <span>{displayItems.length} {displayItems.length === 1 ? "PIECE" : "PIECES"} IN CART</span>
+            <span>{pieces} {pieces === 1 ? "PIECE" : "PIECES"} IN CART</span>
           </div>
         </div>
       </div>
@@ -343,9 +378,11 @@ export default function CartPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          <>
+          <OfferNotice groups={offerResult.groups} unused={offerResult.unused} />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Items Column */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-5 space-y-3">
               {displayItems.map((item) => {
                 const isPending = pendingIds.has(item.key);
                 const outOfStock = (item.stockQuantity ?? 1) <= 0;
@@ -353,11 +390,11 @@ export default function CartPage() {
                 return (
                   <div
                     key={item.key}
-                    className="flex gap-4 sm:gap-5 bg-white border border-[#D4AF37]/35 rounded-2xl p-4 sm:p-5 shadow-sm transition-all hover:border-[#D4AF37]/60"
+                    className="flex gap-3 bg-white border border-[#D4AF37]/35 rounded-2xl p-3 shadow-sm transition-all hover:border-[#D4AF37]/60"
                   >
-                    <div className="relative w-20 h-24 sm:w-24 sm:h-28 flex-shrink-0 rounded-xl overflow-hidden bg-[#F8F6F0] border border-neutral-100">
+                    <div className="relative w-16 h-20 flex-shrink-0 rounded-xl overflow-hidden bg-[#F8F6F0] border border-neutral-100">
                       {item.image ? (
-                        <Image src={item.image} alt={item.name} fill className="object-cover" sizes="100vw" />
+                        <Image src={item.image} alt={item.name} fill className="object-cover" sizes="64px" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-[9px] uppercase tracking-widest text-neutral-400">
                           No Image
@@ -370,7 +407,7 @@ export default function CartPage() {
                         <div className="flex items-start justify-between gap-2">
                           <Link
                             href={`/product/${item.productId}`}
-                            className="text-xs sm:text-sm md:text-base font-outfit font-medium uppercase tracking-wide text-[#1A1A1A] hover:text-[#9c7d23] transition-colors line-clamp-1"
+                            className="text-sm font-outfit font-medium text-[#1A1A1A] hover:text-[#9c7d23] transition-colors line-clamp-1"
                           >
                             {item.name}
                           </Link>
@@ -385,6 +422,14 @@ export default function CartPage() {
                         <p className="text-[10px] sm:text-[11px] text-[#1A1A1A]/50 font-outfit tracking-wide mt-0.5">
                           {[item.color, item.size].filter(Boolean).join(" / ") || item.sku}
                         </p>
+                        {offerResult.freeByKey[item.key] > 0 && (
+                          <p className="mt-1.5 inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-outfit font-semibold text-emerald-700">
+                            {offerResult.freeByKey[item.key] === item.quantity ? "Free" : `${offerResult.freeByKey[item.key]} free`}
+                          </p>
+                        )}
+                        {item.isPreOrder && (
+                          <p className="mt-1.5 inline-block rounded-full bg-[#111111] px-2.5 py-0.5 text-xs font-outfit font-semibold text-[#E6C35C]">Pre-Order · {PRE_ORDER_TIME}</p>
+                        )}
                         {outOfStock && (
                           <p className="text-[9px] uppercase tracking-widest text-red-600 font-outfit font-semibold mt-1">
                             Out of stock
@@ -392,7 +437,7 @@ export default function CartPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-neutral-100">
+                      <div className="flex items-center justify-between gap-2 mt-2">
                         {/* Quantity Pill */}
                         <div className="flex items-center border border-[#D4AF37]/40 rounded-full bg-[#F8F6F0]/60 overflow-hidden">
                           <button
@@ -412,8 +457,11 @@ export default function CartPage() {
                           </button>
                         </div>
 
-                        <p className="text-sm sm:text-base font-outfit font-bold text-[#9c7d23]">
-                          ₹{(item.price * item.quantity).toLocaleString()}
+                        <p className="text-right font-outfit text-sm font-bold text-[#9c7d23]">
+                          {item.quantity > 1 && (
+                            <span className="font-medium text-[#1A1A1A]/70">{item.quantity} × ₹{item.price.toLocaleString("en-IN")} = </span>
+                          )}
+                          ₹{(item.price * item.quantity).toLocaleString("en-IN")}
                         </p>
                       </div>
                     </div>
@@ -423,7 +471,7 @@ export default function CartPage() {
             </div>
 
             {/* Order Summary Column */}
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-7">
               <div className="bg-white border border-[#D4AF37]/40 rounded-2xl p-5 sm:p-6 shadow-sm sticky top-28 space-y-4">
                 <div className="flex items-center gap-2 pb-3 border-b border-neutral-100">
                   
@@ -432,48 +480,55 @@ export default function CartPage() {
                   </h2>
                 </div>
 
-                <div className="space-y-2 text-xs sm:text-sm font-outfit font-light">
-                  <div className="flex justify-between text-[#1A1A1A]/70">
-                    <span>Subtotal</span>
-                    <span className="font-semibold text-[#1A1A1A]">₹{subtotal.toLocaleString()}</span>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+                  <div className="space-y-2 text-xs sm:text-sm font-outfit font-light">
+                    <OrderPriceLines
+                      items={displayItems.map((item) => ({ ...item, detail: [item.color, item.size, item.isPreOrder && "Pre-Order"].filter(Boolean).join(" / ") }))}
+                      groups={offerResult.groups}
+                    />
+  <div className="flex justify-between items-center text-[#1A1A1A]/70 text-xs">
+    <span>Shipping Charges</span>
+    <span className="text-[#9c7d23] font-medium uppercase tracking-wider text-[11px]">
+      Extra
+    </span>
+  </div>
+                    <ShippingTimeRows items={displayItems} />
+                    <div className="!mt-3 flex items-baseline justify-between border-t border-neutral-100 pt-3">
+                      <span className="text-xs tracking-widest uppercase font-medium text-[#1A1A1A]">Total</span>
+                      <span className="text-xl sm:text-2xl font-bold text-[#9c7d23]">₹{total.toLocaleString("en-IN")}</span>
+                    </div>
                   </div>
-<div className="flex justify-between items-center text-[#1A1A1A]/70 text-xs">
-  <span>Shipping Charges</span>
-  <span className="text-[#9c7d23] font-medium uppercase tracking-wider text-[11px]">
-    Extra
-  </span>
-</div>
+
+                  <div className="space-y-4 border-t border-neutral-100 pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+                    {hasSaleItem && <SaleReminder />}
+
+                    {hasOutOfStockItem && (
+                      <p className="text-[11px] text-red-600 font-outfit font-medium">
+                        Remove out-of-stock items before checkout.
+                      </p>
+                    )}
+
+                    {!user && (
+                      <p className="text-[10px] text-[#1A1A1A]/60 font-outfit">
+                        You will be prompted to sign in to secure your order.
+                      </p>
+                    )}
+
+                    <button
+                      onClick={handleCheckout}
+                      disabled={hasOutOfStockItem || offersLoading}
+                      className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#F5E6C8] via-[#E6C35C] to-[#D4AF37] text-black font-bold text-xs tracking-[0.1em] uppercase shadow-[0_4px_20px_rgba(212,175,55,0.4)] hover:shadow-[0_6px_25px_rgba(212,175,55,0.6)] transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      <span>{user ? "Proceed To Checkout" : "Sign In To Checkout"}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-
-                <div className="pt-3 border-t border-neutral-100 flex justify-between items-baseline font-outfit">
-                  <span className="text-xs tracking-widest uppercase font-medium text-[#1A1A1A]">Total</span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#9c7d23]">₹{subtotal.toLocaleString()}</span>
-                </div>
-
-                {hasOutOfStockItem && (
-                  <p className="text-[11px] text-red-600 font-outfit font-medium">
-                    Remove out-of-stock items before checkout.
-                  </p>
-                )}
-
-                {!user && (
-                  <p className="text-[10px] text-[#1A1A1A]/60 font-outfit">
-                    You will be prompted to sign in to secure your order.
-                  </p>
-                )}
-
-                <button
-                  onClick={handleCheckout}
-                  disabled={hasOutOfStockItem}
-                  className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#F5E6C8] via-[#E6C35C] to-[#D4AF37] text-black font-bold text-xs tracking-[0.15em] uppercase shadow-[0_4px_20px_rgba(212,175,55,0.4)] hover:shadow-[0_6px_25px_rgba(212,175,55,0.6)] transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  <span>{user ? "Proceed To Checkout" : "Sign In To Checkout"}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-
-             </div>
+              </div>
             </div>
           </div>
+          {!offersLoading && <CartSuggestions items={displayItems} />}
+          </>
         )}
       </div>
 

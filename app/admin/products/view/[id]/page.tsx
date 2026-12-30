@@ -49,7 +49,7 @@ export default async function ViewProductPage({ params }: { params: Promise<{ id
         <div className="flex gap-5">
           <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
             {product.image_url ? (
-              <Image src={product.image_url} alt={product.name} fill className="object-cover" />
+              <Image src={product.image_url} alt={product.name} fill sizes="(max-width: 1024px) 100vw, 400px" className="object-cover" />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-stone-300">
                 <ImageOff size={24} />
@@ -107,7 +107,7 @@ export default async function ViewProductPage({ params }: { params: Promise<{ id
                 <td className="px-6 py-2.5">
                   {v.image_url ? (
                     <div className="relative h-9 w-9 overflow-hidden rounded-md border border-stone-200 bg-white">
-                      <Image src={v.image_url} alt={v.color || ''} fill className="object-cover" />
+                      <Image src={v.image_url} alt={v.color || ''} fill sizes="96px" className="object-cover" />
                     </div>
                   ) : (
                     <div className="flex h-9 w-9 items-center justify-center rounded-md border border-stone-200 bg-white text-stone-300">

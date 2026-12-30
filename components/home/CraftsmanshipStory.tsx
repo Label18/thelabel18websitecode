@@ -12,7 +12,7 @@ export default function CraftsmanshipStory() {
             
             Behind The Label 18
           </div>
-          <h2 className="font-outfit text-2xl sm:text-3xl font-light tracking-tight text-white mb-1.5">
+          <h2 className="heading-font text-2xl sm:text-3xl font-light tracking-tight text-white mb-1.5">
             THE ART OF <span className="text-[#9c7d23] font-semibold">ROYAL CRAFTSMANSHIP</span>
           </h2>
           <div className="w-8 h-[1px] bg-white/30 mx-auto my-1.5" />

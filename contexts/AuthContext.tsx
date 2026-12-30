@@ -6,6 +6,8 @@ import {
   useEffect,
   useState,
   useMemo,
+  useRef,
+  useCallback,
   ReactNode,
 } from "react";
 import type { User } from "@supabase/supabase-js";
@@ -41,7 +43,9 @@ interface AuthContextType {
   refreshCart: () => Promise<void>;
   refreshWishlist: () => Promise<void>;
 
+  /** Shows the new count at once; resolves when saved and rejects if it could not be saved. */
   addToCart: (productId: string, variationId: string, quantity?: number) => Promise<void>;
+  waitForCart: () => Promise<void>;
   updateCartQuantity: (cartItemId: string, quantity: number) => Promise<void>;
   removeFromCart: (cartItemId: string) => Promise<void>;
 
@@ -66,6 +70,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginPrompt, setLoginPrompt] = useState<string | null>(null);
 
+  // Adds are saved one after the other, so quick clicks never overwrite each other.
+  const cartQueue = useRef<Promise<void>>(Promise.resolve());
+  const savingAdds = useRef(0);
+  // Every heart on a page shares one list instead of asking the server one by one.
+  const wishlistIds = useRef<{ userId: string; ids: Promise<Set<string>> } | null>(null);
+
+  // Reads the login saved in the browser, without a server call. The database still
+  // checks it on every request.
+  const getSessionUser = async () => (await supabase.auth.getSession()).data.session?.user ?? null;
+
+  /** Resolves when everything added so far is saved. */
+  const waitForCart = useCallback(() => cartQueue.current, []);
+
   const fetchProfile = async (userId: string) => {
     const { data } = await supabase
       .from("profiles")
@@ -80,9 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const refreshCart = async () => {
-    const {
-      data: { user: currentUser },
-    } = await supabase.auth.getUser();
+    const currentUser = await getSessionUser();
 
     if (!currentUser) {
       setCartCount(0);
@@ -93,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from("cart_items")
       .select(`
         id,
+        quantity,
         products(
           is_visible,
           category_id,
@@ -119,15 +135,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!isVis(p.sub_category || p.sub_categories, p.sub_category_id)) return false;
       if (!isVis(p.sub_sub_category || p.sub_sub_categories, p.sub_sub_category_id)) return false;
       return true;
-    }).length;
+    }).reduce((sum, item) => sum + item.quantity, 0);
 
-    setCartCount(count);
+    // An add is still being saved: it counts again when it is done.
+    if (savingAdds.current === 0) setCartCount(count);
   };
 
   const refreshWishlist = async () => {
-    const {
-      data: { user: currentUser },
-    } = await supabase.auth.getUser();
+    wishlistIds.current = null;
+    const currentUser = await getSessionUser();
 
     if (!currentUser) {
       setWishlistCount(0);
@@ -315,15 +331,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    // Only this login: the default also ends the same person's admin login.
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   // ---------- Cart ----------
 
   const addToCart = async (productId: string, variationId: string, quantity = 1) => {
-    const {
-      data: { user: currentUser },
-    } = await supabase.auth.getUser();
+    // Show the new count at once, then save.
+    savingAdds.current++;
+    setCartCount((count) => count + quantity);
+    const save = cartQueue.current.then(() => saveToCart(productId, variationId, quantity));
+    cartQueue.current = save.catch(() => {});
+    try {
+      await save;
+    } catch (error) {
+      setCartCount((count) => Math.max(0, count - quantity));
+      throw error;
+    } finally {
+      savingAdds.current--;
+      if (savingAdds.current === 0) void refreshCart();
+    }
+  };
+
+  const saveToCart = async (productId: string, variationId: string, quantity: number) => {
+    const currentUser = await getSessionUser();
     if (!currentUser) throw new Error("Not authenticated");
 
     const { data: existing, error: fetchError } = await supabase
@@ -349,8 +381,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw error;
     }
-
-    await refreshCart();
   };
 
   const updateCartQuantity = async (cartItemId: string, quantity: number) => {
@@ -360,37 +390,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .update({ quantity })
       .eq("id", cartItemId);
     if (error) throw error;
-    await refreshCart();
+    void refreshCart();
   };
 
   const removeFromCart = async (cartItemId: string) => {
     const { error } = await supabase.from("cart_items").delete().eq("id", cartItemId);
     if (error) throw error;
-    await refreshCart();
+    void refreshCart();
   };
 
   // ---------- Wishlist ----------
 
   const isInWishlist = async (productId: string) => {
-    const {
-      data: { user: currentUser },
-    } = await supabase.auth.getUser();
+    const currentUser = await getSessionUser();
     if (!currentUser) return false;
 
-    const { data } = await supabase
-      .from("wishlist")
-      .select("id")
-      .eq("user_id", currentUser.id)
-      .eq("product_id", productId)
-      .maybeSingle();
-
-    return !!data;
+    if (wishlistIds.current?.userId !== currentUser.id) {
+      const load = async () => {
+        const { data, error } = await supabase.from("wishlist").select("product_id").eq("user_id", currentUser.id);
+        if (error) {
+          wishlistIds.current = null;
+          throw error;
+        }
+        return new Set((data ?? []).map((row) => row.product_id as string));
+      };
+      wishlistIds.current = { userId: currentUser.id, ids: load() };
+    }
+    return (await wishlistIds.current!.ids).has(productId);
   };
 
   const toggleWishlist = async (productId: string, variationId: string | null) => {
-    const {
-      data: { user: currentUser },
-    } = await supabase.auth.getUser();
+    const currentUser = await getSessionUser();
     if (!currentUser) throw new Error("Not authenticated");
 
     const { data: existing, error: fetchError } = await supabase
@@ -452,6 +482,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshCart,
         refreshWishlist,
         addToCart,
+        waitForCart,
         updateCartQuantity,
         removeFromCart,
         isInWishlist,

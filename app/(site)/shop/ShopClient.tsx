@@ -120,7 +120,7 @@ function ShopWithFilters({
         search,
         minPrice: min ? Number(min) : undefined,
         maxPrice: max ? Number(max) : undefined,
-        sort: (params.get("sort") as ProductSort | null) ?? "newest",
+        sort: (params.get("sort") as ProductSort | null) ?? "mixed",
       }),
     };
   }, [params, products, categories]);
@@ -147,8 +147,10 @@ export default function ShopClient({
   products: ProductWithPrice[];
   categories: CategoryTree[];
 }) {
+  const mixed = useMemo(() => filterProducts(products, { sort: "mixed" }), [products]);
+
   return (
-    <Suspense fallback={<ShopView products={products} total={products.length} categories={categories} />}>
+    <Suspense fallback={<ShopView products={mixed} total={products.length} categories={categories} />}>
       <ShopWithFilters products={products} categories={categories} />
     </Suspense>
   );
@@ -237,7 +239,7 @@ function ShopView({
         <div className="mb-6 sm:mb-8 w-full">
           <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-[#D4AF37]/35 p-2 sm:p-3 shadow-[0_4px_25px_rgba(0,0,0,0.04)]">
             <Suspense fallback={<div className="min-h-[46px]" />}>
-              <ProductFilters categories={categories} />
+              <ProductFilters categories={categories} defaultSort="mixed" />
             </Suspense>
           </div>
         </div>
@@ -260,8 +262,8 @@ function ShopView({
             <>
               {/* All products mixed together in one flat grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-                {visibleProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                {visibleProducts.map((product, index) => (
+                  <ProductCard key={product.id} product={product} eager={index < 5} />
                 ))}
               </div>
 

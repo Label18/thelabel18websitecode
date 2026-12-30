@@ -1,12 +1,12 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminSessionClient } from '@/lib/supabase/server'
 
 const PRIMARY_ADMIN_EMAIL = 'admin@thelabel18.com'
 
 export async function login(formData: FormData) {
-    const supabase = await createClient()
+    const supabase = await createAdminSessionClient()
 
     const email = String(formData.get('email') || '').trim()
     const password = String(formData.get('password') || '')
@@ -44,6 +44,7 @@ export async function login(formData: FormData) {
     // Send them to the first page they're actually allowed to see.
     // If they have no permissions at all, send them back to login with an error.
     if (permissions.length === 0) {
+        await supabase.auth.signOut({ scope: 'local' })
         redirect('/login?error=Your account has no assigned permissions. Contact an administrator.')
     }
 

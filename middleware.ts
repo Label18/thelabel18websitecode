@@ -1,6 +1,7 @@
 // middleware.ts (project root, same level as app/)
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { ADMIN_SESSION_COOKIE } from '@/lib/supabase/admin-session'
 
 const PRIMARY_ADMIN_EMAIL = 'admin@thelabel18.com'
 
@@ -13,6 +14,7 @@ export async function middleware(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions: ADMIN_SESSION_COOKIE,
       cookies: {
         getAll() { return request.cookies.getAll() },
         setAll(cookiesToSet) {

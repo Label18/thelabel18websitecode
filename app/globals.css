@@ -59,6 +59,16 @@
     font-family: 'Outfit', sans-serif !important;
 }
 
+/* Decorative headings. In the base layer so it outranks the site-wide Outfit
+   rule there: an !important rule in a layer beats one outside it. */
+@layer base {
+    .heading-font,
+    .heading-font * {
+        font-family: var(--font-marcellus), Georgia, serif !important;
+        font-synthesis: none;
+    }
+}
+
 /* === RESET ===
    Wrapped in @layer base so Tailwind's utility classes (p-*, m-*, space-y-*, etc.)
    — which live in @layer utilities — always win over this reset. Without this

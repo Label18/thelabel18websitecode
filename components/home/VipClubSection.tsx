@@ -27,7 +27,7 @@ export default function VipClubSection() {
                 Private Support
               </div>
 
-              <h2 className="font-outfit text-3xl sm:text-4xl font-light tracking-tight leading-tight text-white mb-3">
+              <h2 className="heading-font text-3xl sm:text-4xl font-light tracking-tight leading-tight text-white mb-3">
                 THE <span className="text-[#d4af37] font-semibold">LABEL 18</span>
               </h2>
 

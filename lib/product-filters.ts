@@ -1,6 +1,6 @@
 import type { ProductWithPrice } from "@/lib/supabase/products";
 
-export type ProductSort = "newest" | "price_asc" | "price_desc" | "name_asc";
+export type ProductSort = "mixed" | "newest" | "price_asc" | "price_desc" | "name_asc";
 
 export type ProductFilterValues = {
   categoryId?: string;
@@ -11,6 +11,36 @@ export type ProductFilterValues = {
   maxPrice?: number;
   sort?: ProductSort;
 };
+
+const TURNS = 10;
+
+/**
+ * Mixes sarees, salwars, blouses, jewellery and so on, newest first within each kind.
+ * The kinds take equal turns at the top; the rest are spread evenly to the end of the
+ * list, so a small kind doesn't run out early.
+ */
+export function mixByKind<T extends { category_id: string | null; sub_category_id: string | null }>(products: T[]): T[] {
+  const kinds = new Map<string, T[]>();
+  for (const product of products) {
+    const kind = product.sub_category_id ?? product.category_id ?? "";
+    kinds.set(kind, [...(kinds.get(kind) ?? []), product]);
+  }
+  const groups = [...kinds.values()];
+
+  const top: T[] = [];
+  for (let turn = 0; turn < TURNS; turn++) {
+    for (let i = 0; i < groups.length; i++) {
+      // Each turn starts with the next kind, so a grid column never shows only one kind.
+      const product = groups[(turn + i) % groups.length][turn];
+      if (product) top.push(product);
+    }
+  }
+  const rest = groups.flatMap((group) => {
+    const left = group.slice(TURNS);
+    return left.map((product, i) => ({ product, place: (i + 0.5) / left.length }));
+  });
+  return [...top, ...rest.sort((a, b) => a.place - b.place).map((item) => item.product)];
+}
 
 // Runs in the browser so filtering, searching and sorting never call the server.
 export function filterProducts(products: ProductWithPrice[], filters: ProductFilterValues) {
@@ -33,6 +63,8 @@ export function filterProducts(products: ProductWithPrice[], filters: ProductFil
   }
 
   switch (filters.sort) {
+    case "mixed":
+      return mixByKind(items);
     case "price_asc":
       return [...items].sort((a, b) => (a.minPrice ?? Infinity) - (b.minPrice ?? Infinity));
     case "price_desc":

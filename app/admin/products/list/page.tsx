@@ -20,6 +20,7 @@ export default async function ProductsListPage() {
       )
     `
     )
+    .not('is_pre_order', 'is', true) // these are in the Pre-Order List until they launch
     .order('created_at', { ascending: false })
 
   if (error) {

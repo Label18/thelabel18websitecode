@@ -6,6 +6,8 @@ import Link from "@/components/HoverPrefetchLink";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGuestCartWishlist } from "@/contexts/GuestCartWishlistContext";
 import { createClient } from "@/lib/supabase/client";
+import OfferTag from "@/components/OfferTag";
+import { orderableStock } from "@/lib/pre-orders";
 import toast from "react-hot-toast";
 import { ArrowRight, Heart } from "lucide-react";
 
@@ -18,6 +20,9 @@ type WishlistRow = {
     name: string;
     sku: string;
     image_url: string | null;
+    is_pre_order: boolean | null;
+    category_id: string | null;
+    sub_category_id: string | null;
   } | null;
   product_variations: {
     id: string;
@@ -34,6 +39,8 @@ type WishlistRow = {
 type DisplayWishlistItem = {
   key: string;
   productId: string;
+  categoryId: string | null;
+  subCategoryId: string | null;
   variationId: string | null;
   name: string;
   image: string | null;
@@ -49,7 +56,6 @@ export default function WishlistPage() {
     loading: authLoading,
     addToCart,
     refreshWishlist,
-    refreshCart,
   } = useAuth();
   const guest = useGuestCartWishlist();
   const supabase = createClient();
@@ -74,7 +80,7 @@ export default function WishlistPage() {
       .select(`
         id, product_id, variation_id, 
         products(
-          id, name, sku, image_url, is_visible,
+          id, name, sku, image_url, is_visible, is_pre_order,
           category_id, sub_category_id, sub_sub_category_id,
           category:categories(is_visible),
           sub_category:sub_categories(is_visible),
@@ -125,7 +131,7 @@ export default function WishlistPage() {
       .filter((id): id is string => !!id);
 
     const [{ data: productsData }, { data: variationsData }] = await Promise.all([
-      supabase.from("products").select("id, name, image_url").in("id", productIds),
+      supabase.from("products").select("id, name, image_url, category_id, sub_category_id, is_pre_order").in("id", productIds),
       variationIds.length > 0
         ? supabase
             .from("product_variations")
@@ -143,13 +149,15 @@ export default function WishlistPage() {
       return {
         key: `${item.productId}-${item.variationId ?? "none"}`,
         productId: item.productId,
+        categoryId: dbProduct?.category_id ?? null,
+        subCategoryId: dbProduct?.sub_category_id ?? null,
         variationId: item.variationId,
         name: dbProduct?.name ?? item.name ?? "Product",
         image: (dbVar?.image_urls && dbVar?.image_urls.length > 0) ? dbVar.image_urls[0] : (dbVar?.image_url ?? dbProduct?.image_url ?? item.image ?? null),
         color: dbVar?.color ?? item.color ?? null,
         size: dbVar?.size ?? item.size ?? null,
         price: dbVar?.price != null ? Number(dbVar.price) : item.price ?? null,
-        stockQuantity: dbVar?.stock_quantity ?? null,
+        stockQuantity: dbVar ? orderableStock(dbVar.stock_quantity, dbProduct?.is_pre_order) : null,
       };
     });
 
@@ -183,13 +191,15 @@ export default function WishlistPage() {
         return {
           key: item.id,
           productId: item.product_id,
+          categoryId: product?.category_id ?? null,
+          subCategoryId: product?.sub_category_id ?? null,
           variationId: item.variation_id,
           name: product?.name ?? "Product",
           image: (variation?.image_urls && variation?.image_urls.length > 0) ? variation.image_urls[0] : (variation?.image_url || product?.image_url || null),
           color: variation?.color ?? null,
           size: variation?.size ?? null,
           price: variation?.price != null ? Number(variation.price) : null,
-          stockQuantity: variation?.stock_quantity ?? null,
+          stockQuantity: variation ? orderableStock(variation.stock_quantity, product?.is_pre_order) : null,
         };
       });
     }
@@ -224,7 +234,6 @@ export default function WishlistPage() {
     try {
       if (user) {
         await addToCart(item.productId, item.variationId, 1);
-        await refreshCart();
       } else {
         guest.addToCart(
           {
@@ -346,6 +355,7 @@ export default function WishlistPage() {
                         No Image
                       </div>
                     )}
+                    <OfferTag product={item} />
                     <button
                       onClick={(e) => {
                         e.preventDefault();

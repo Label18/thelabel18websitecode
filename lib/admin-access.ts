@@ -1,9 +1,9 @@
 import 'server-only'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminSessionClient } from '@/lib/supabase/server'
 import { getAdminSupabase } from '@/lib/supabase/admin'
 
 export async function requireAdminPath(path: string) {
-  const client = await createClient()
+  const client = await createAdminSessionClient()
   const { data: { user } } = await client.auth.getUser()
   if (!user?.email) throw new Error('Administrator sign-in is required.')
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Server database access is not configured.')

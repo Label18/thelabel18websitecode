@@ -53,7 +53,6 @@ function PhotoBlock({
           fill
           sizes="(max-width: 640px) 50vw, 300px"
           className="object-cover"
-          unoptimized={src.startsWith("http")}
         />
       ) : (
         <div
@@ -98,7 +97,6 @@ function SmallThumb({
           fill
           sizes={`${size}px`}
           className="object-cover"
-          unoptimized={src.startsWith("http")}
         />
       ) : (
         <div
