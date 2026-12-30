@@ -13,6 +13,8 @@ import {
   verifyPaymentAction,
   markPaymentAbandonedAction,
 } from "@/app/(site)/checkout/actions";
+import CouponBox, { CouponLine } from "@/components/CouponBox";
+import { useCoupon } from "@/lib/use-coupon";
 import OfferNotice from "@/components/OfferNotice";
 import OrderPriceLines from "@/components/OrderPriceLines";
 import SaleReminder from "@/components/SaleReminder";
@@ -105,12 +107,6 @@ export default function CheckoutPage() {
   }, [selectedAddressId, user, quoteAttempt]);
   const [isAddressFormOpen, setIsAddressFormOpen] = useState(false);
 
-  const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
-  const [discount, setDiscount] = useState(0);
-  const [couponError, setCouponError] = useState<string | null>(null);
-  const [couponChecking, setCouponChecking] = useState(false);
-
   const [placing, setPlacing] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
@@ -172,12 +168,10 @@ export default function CheckoutPage() {
   );
   const offerResult = useMemo(() => applyOffers(lines, offers), [lines, offers]);
   const hasSaleItem = lines.some((line) => isOnSale(line, offers));
-  // A free-item offer replaces any coupon.
-  const hasOfferDiscount = offerResult.discount > 0;
-  const activeCoupon = hasOfferDiscount ? null : appliedCoupon;
-  const couponDiscount = hasOfferDiscount ? 0 : discount;
-  const total = payableWithShipping(subtotal, offerResult.discount + couponDiscount, shippingAmount);
-  const offersReady = !offersLoading && !offersFailed;
+  // A coupon counts on what is left to pay after the free items.
+  const coupon = useCoupon(Math.round((subtotal - offerResult.discount) * 100) / 100);
+  const total = payableWithShipping(subtotal, offerResult.discount + coupon.discount, shippingAmount);
+  const offersReady = !offersLoading && !offersFailed && coupon.ready;
 
   async function handleAddAddress(input: AddressInput) {
     if (!user) return;
@@ -187,69 +181,6 @@ export default function CheckoutPage() {
       return [created, ...next];
     });
     setSelectedAddressId(created.id);
-  }
-
-  async function handleApplyCoupon() {
-    if (!couponInput.trim()) return;
-    setCouponChecking(true);
-    setCouponError(null);
-    try {
-      const code = couponInput.trim().toUpperCase();
-      const { data, error } = await supabase
-        .from("coupons")
-        .select("*")
-        .eq("code", code)
-        .eq("is_active", true)
-        .single();
-
-      if (error || !data) {
-        setCouponError("Invalid or inactive coupon code.");
-        return;
-      }
-
-      const now = new Date();
-      if (data.valid_from && new Date(data.valid_from) > now) {
-        setCouponError("This coupon is not yet active.");
-        return;
-      }
-      if (data.valid_until && new Date(data.valid_until) < now) {
-        setCouponError("This coupon has expired.");
-        return;
-      }
-      if (data.min_order_value && subtotal < Number(data.min_order_value)) {
-        setCouponError(`Minimum order amount is ₹${Number(data.min_order_value).toLocaleString()}`);
-        return;
-      }
-      if (data.usage_limit != null && (data.used_count ?? 0) >= data.usage_limit) {
-        setCouponError("This coupon has reached its maximum uses.");
-        return;
-      }
-
-      let d = 0;
-      if (data.discount_type === "percentage") {
-        d = (subtotal * Number(data.discount_value)) / 100;
-        if (data.max_discount_amount) {
-          d = Math.min(d, Number(data.max_discount_amount));
-        }
-      } else {
-        d = Math.min(Number(data.discount_value), subtotal);
-      }
-
-      setDiscount(Math.round(d));
-      setAppliedCoupon(code);
-      setCouponInput("");
-      toast.success(`Coupon ${code} applied`);
-    } catch (err: any) {
-      setCouponError(err?.message ?? "Error verifying coupon.");
-    } finally {
-      setCouponChecking(false);
-    }
-  }
-
-  function handleRemoveCoupon() {
-    setAppliedCoupon(null);
-    setDiscount(0);
-    setCouponError(null);
   }
 
   function showPlaceError(message: string) {
@@ -272,6 +203,7 @@ export default function CheckoutPage() {
         setPlacing(false);
         return;
       }
+      coupon.remove();
       toast.success("Payment successful — order confirmed");
       router.push(`/orders/${orderId}`);
     } catch {
@@ -297,13 +229,14 @@ export default function CheckoutPage() {
       }
 
       const [checkout, scriptLoaded] = await Promise.all([
-        startCheckoutAction({ addressId: selectedAddressId, appliedCoupon: activeCoupon, expectedShippingAmount: shippingAmount, expectedOfferDiscount: offerResult.discount }),
+        startCheckoutAction({ addressId: selectedAddressId, appliedCoupon: coupon.code, expectedCouponDiscount: coupon.discount, expectedShippingAmount: shippingAmount, expectedOfferDiscount: offerResult.discount }),
         loadRazorpayCheckout(),
       ]);
 
       if (!checkout.ok) throw new Error(checkout.error);
 
       if (checkout.kind === "paid") {
+        coupon.remove();
         toast.success("Order placed successfully");
         router.push(`/orders/${checkout.orderId}`);
         return;
@@ -531,53 +464,12 @@ export default function CheckoutPage() {
                   </h2>
                 </div>
 
-                {/* Coupon Box */}
-                <div>
-                  {hasOfferDiscount ? (
-                    <p className="text-xs font-outfit text-[#1A1A1A]/70">Coupons cannot be used together with a free-item offer.</p>
-                  ) : appliedCoupon ? (
-                    <div className="flex items-center justify-between bg-[#D4AF37]/10 border border-[#D4AF37]/40 rounded-full px-4 py-2">
-                      <span className="text-xs font-outfit font-semibold text-[#9c7d23] tracking-wide">
-                        ✦ {appliedCoupon} APPLIED
-                      </span>
-                      <button
-                        onClick={handleRemoveCoupon}
-                        className="text-[10px] uppercase tracking-widest text-[#1A1A1A]/60 hover:text-red-600 font-semibold"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex gap-2">
-                      <input
-                        value={couponInput}
-                        onChange={(e) => setCouponInput(e.target.value)}
-                        placeholder="Enter Promo / Coupon"
-                        className="flex-1 bg-[#F8F6F0]/80 border border-[#D4AF37]/30 rounded-full px-4 py-2 text-xs font-outfit uppercase tracking-wider placeholder:text-[#1A1A1A]/40 focus:outline-none focus:border-[#D4AF37]"
-                      />
-                      <button
-                        onClick={handleApplyCoupon}
-                        disabled={couponChecking || !couponInput.trim()}
-                        className="px-5 py-2 rounded-full bg-[#1A1A1A] text-white hover:bg-[#9c7d23] text-[10px] tracking-[0.2em] uppercase font-outfit font-semibold transition-all disabled:opacity-40"
-                      >
-                        {couponChecking ? "..." : "Apply"}
-                      </button>
-                    </div>
-                  )}
-                  {couponError && !hasOfferDiscount && (
-                    <p className="text-[10px] text-red-600 font-outfit mt-1.5 pl-2">{couponError}</p>
-                  )}
-                </div>
+                <CouponBox coupon={coupon} />
 
                 {/* Cost Breakdown */}
                 <div className="space-y-2 text-xs sm:text-sm font-outfit font-light border-t border-neutral-100 pt-3">
                   <OrderPriceLines items={lines} groups={offerResult.groups} />
-                  {couponDiscount > 0 && (
-                    <div className="flex justify-between text-[#9c7d23] font-medium">
-                      <span>Exclusive Discount</span>
-                      <span>−₹{couponDiscount.toLocaleString()}</span>
-                    </div>
-                  )}
+                  <CouponLine coupon={coupon} />
 <div className="flex justify-between items-center text-[#1A1A1A]/70 text-xs">
   <span>Shipping Charges</span>
   <span className="text-[#9c7d23] font-medium uppercase tracking-wider text-[11px]">

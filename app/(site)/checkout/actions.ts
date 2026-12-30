@@ -15,6 +15,7 @@ import { finalizePaidOrder } from '@/lib/order-payments'
 import { shippingChargeForAddress } from '@/lib/shipping-rates'
 import { payableWithShipping } from '@/lib/shipping-pricing'
 import { applyOffers, fetchActiveOffers, offerLabel } from '@/lib/offers'
+import { couponDiscount, couponProblem, minOrderProblem } from '@/lib/coupons'
 import { orderableStock } from '@/lib/pre-orders'
 import { reconcileOrderPayment } from '@/lib/payment-reconciliation'
 
@@ -40,6 +41,7 @@ export type StartCheckoutInput = {
   appliedCoupon?: string | null
   expectedShippingAmount?: number
   expectedOfferDiscount?: number
+  expectedCouponDiscount?: number
 }
 
 export type StartCheckoutResult = ActionResult<
@@ -140,12 +142,10 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
     if ((input.expectedOfferDiscount ?? 0) !== offerResult.discount) {
       return { ok: false, error: 'Offers changed. Refresh checkout and review the total before paying.' }
     }
-    if (offerResult.discount > 0 && input.appliedCoupon?.trim()) {
-      return { ok: false, error: 'Coupons cannot be used together with a free-item offer. Please remove the coupon.' }
-    }
     const appliedOffers = offerResult.groups.filter((group) => group.discount > 0).map((group) => offerLabel(group.offer))
 
-    // Then validate the coupon if provided
+    // Then the coupon, if provided: it counts on what is left to pay after the free items
+    const afterOffers = Math.round((subtotal - offerResult.discount) * 100) / 100
     let discountAmount = offerResult.discount
     let couponCode: string | null = null
 
@@ -155,29 +155,17 @@ export async function startCheckoutAction(input: StartCheckoutInput): Promise<St
         .from('coupons')
         .select('*')
         .eq('code', code)
-        .eq('is_active', true)
         .maybeSingle()
 
-      const now = new Date()
-      const isValid =
-        coupon &&
-        (!coupon.valid_from || new Date(coupon.valid_from) <= now) &&
-        (!coupon.valid_until || new Date(coupon.valid_until) >= now) &&
-        (!coupon.min_order_value || subtotal >= Number(coupon.min_order_value)) &&
-        (coupon.usage_limit == null || (coupon.used_count ?? 0) < coupon.usage_limit)
-
-      if (!isValid) {
-        return { ok: false, error: `Coupon ${code} is no longer valid. Please remove it and try again.` }
-      }
+      const problem = couponProblem(coupon) ?? minOrderProblem(coupon, afterOffers)
+      if (problem) return { ok: false, error: `Coupon ${code}: ${problem}` }
 
       couponCode = coupon.code
-      if (coupon.discount_type === 'percentage') {
-        let d = (subtotal * Number(coupon.discount_value)) / 100
-        if (coupon.max_discount_amount) d = Math.min(d, Number(coupon.max_discount_amount))
-        discountAmount = Math.round(d)
-      } else {
-        discountAmount = Math.min(Number(coupon.discount_value), subtotal)
+      const couponAmount = couponDiscount(coupon, afterOffers)
+      if (input.expectedCouponDiscount !== undefined && input.expectedCouponDiscount !== couponAmount) {
+        return { ok: false, error: 'The coupon changed. Refresh checkout and review the total before paying.' }
       }
+      discountAmount = Math.round((offerResult.discount + couponAmount) * 100) / 100
     }
 
     const shippingAmount = await shippingChargeForAddress(address)

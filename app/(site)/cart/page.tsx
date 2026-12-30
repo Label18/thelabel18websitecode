@@ -9,6 +9,8 @@ import { useGuestCartWishlist } from "@/contexts/GuestCartWishlistContext";
 import { createClient } from "@/lib/supabase/client";
 import LoginModal from "@/components/LoginModal";
 import CartSuggestions from "@/components/CartSuggestions";
+import CouponBox, { CouponLine } from "@/components/CouponBox";
+import { useCoupon } from "@/lib/use-coupon";
 import OfferNotice from "@/components/OfferNotice";
 import OrderPriceLines from "@/components/OrderPriceLines";
 import SaleReminder from "@/components/SaleReminder";
@@ -303,7 +305,9 @@ export default function CartPage() {
   const subtotal = displayItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const { offers, loading: offersLoading } = useOffers();
   const offerResult = useMemo(() => applyOffers(displayItems, offers), [displayItems, offers]);
-  const total = Math.round((subtotal - offerResult.discount) * 100) / 100;
+  // A coupon counts on what is left to pay after the free items.
+  const coupon = useCoupon(Math.round((subtotal - offerResult.discount) * 100) / 100);
+  const total = Math.round((subtotal - offerResult.discount - coupon.discount) * 100) / 100;
   const hasSaleItem = displayItems.some((item) => isOnSale(item, offers));
   const hasOutOfStockItem = displayItems.some((item) => (item.stockQuantity ?? 1) <= 0);
 
@@ -486,6 +490,7 @@ export default function CartPage() {
                       items={displayItems.map((item) => ({ ...item, detail: [item.color, item.size, item.isPreOrder && "Pre-Order"].filter(Boolean).join(" / ") }))}
                       groups={offerResult.groups}
                     />
+                    <CouponLine coupon={coupon} />
   <div className="flex justify-between items-center text-[#1A1A1A]/70 text-xs">
     <span>Shipping Charges</span>
     <span className="text-[#9c7d23] font-medium uppercase tracking-wider text-[11px]">
@@ -500,6 +505,8 @@ export default function CartPage() {
                   </div>
 
                   <div className="space-y-4 border-t border-neutral-100 pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+                    <CouponBox coupon={coupon} />
+
                     {hasSaleItem && <SaleReminder />}
 
                     {hasOutOfStockItem && (

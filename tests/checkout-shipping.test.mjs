@@ -5,15 +5,16 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import * as pricing from '../lib/shipping-pricing.ts'
 import * as offersLib from '../lib/offers.ts'
+import * as coupons from '../lib/coupons.ts'
 import * as preOrders from '../lib/pre-orders.ts'
 const code = ts.transpileModule(readFileSync(new URL('../app/(site)/checkout/actions.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
-function fixture({ fee = 75, discount = 100, ownAddress = true, cart, offers = [] } = {}) {
+function fixture({ fee = 75, discount = 100, ownAddress = true, cart, offers = [], coupon = {} } = {}) {
   const inserted = [], payments = [], orderItems = []
   const tables = {
     addresses: [{ id: 'addr', user_id: ownAddress ? 'user' : 'someone-else', full_name: 'Customer', phone: '9886812345', line1: 'Street', city: 'Bengaluru', state: 'Karnataka', postal_code: '560001', country: 'India' }],
     offers,
     cart_items: cart ?? [{ user_id: 'user', product_id: 'product', variation_id: 'variation', quantity: 1, products: { name: 'Product' }, product_variations: { price: 1000, stock_quantity: 2 } }],
-    coupons: [{ code: 'SAVE', is_active: true, discount_type: 'fixed', discount_value: discount }],
+    coupons: [{ code: 'SAVE', is_active: true, discount_type: 'fixed', discount_value: discount, ...coupon }],
   }
   const db = { from(table) {
     let rows = tables[table] ?? []
@@ -35,6 +36,7 @@ function fixture({ fee = 75, discount = 100, ownAddress = true, cart, offers = [
     '@/lib/shipping-pricing': pricing,
     '@/lib/offers': offersLib,
     '@/lib/pre-orders': preOrders,
+    '@/lib/coupons': coupons,
     '@/lib/payment-reconciliation': { reconcileOrderPayment: async () => ({ status: 'pending' }) },
     '@/lib/order-payments': { finalizePaidOrder: async () => { throw new Error('Shipping must still be paid even with a free-products coupon') } },
     '@/lib/razorpay': { toPaise: value => Math.round(value * 100), getRazorpayKeyId: () => 'test-key',
@@ -88,13 +90,12 @@ test('an offer bills the higher price, saves the discount and records its name',
   assert.equal(f.inserted[0].offer_label, 'Buy 1 Get 1 Free')
   assert.equal(f.payments[0].amount, 307500)
 })
-test('browser-made discounts and coupons on an offer are all refused', async () => {
+test('browser-made discounts are all refused', async () => {
   const cases = [
     [[item('a', 2000)], { expectedOfferDiscount: 2000 }],
     [[item('a', 2000, 3)], { expectedOfferDiscount: 4000 }],
     [[item('a', 2000, 2)], { expectedOfferDiscount: 3999 }],
     [[item('a', 2000, 2)], {}],
-    [[item('a', 2000, 2)], { expectedOfferDiscount: 2000, appliedCoupon: 'SAVE' }],
   ]
   for (const [cart, input] of cases) {
     const f = fixture({ offers: [bogo], cart })
@@ -133,4 +134,27 @@ test('an unfinished offer never stops checkout: the customer pays the normal pri
   // An unfinished set never gives a discount, and a coupon works when no offer discount is used.
   assert.deepEqual(await pay([item('a', 2000)], { expectedOfferDiscount: 2000 }), [false, undefined])
   assert.deepEqual(await pay([item('a', 2000)], { appliedCoupon: 'SAVE' }), [true, 197500])
+})
+
+test('payment refuses a coupon whose discount is not the one shown to the customer', async () => {
+  const pay = async (expectedCouponDiscount) => {
+    const f = fixture()
+    const result = await f.checkout({ addressId: 'addr', appliedCoupon: 'save', expectedShippingAmount: 75, expectedCouponDiscount })
+    return [result.ok, f.payments[0]?.amount]
+  }
+  assert.deepEqual(await pay(100), [true, 97500])
+  assert.deepEqual(await pay(400), [false, undefined])
+})
+
+test('a coupon on top of an offer counts only on what is left to pay', async () => {
+  const pay = async (coupon, input) => {
+    const f = fixture({ offers: [bogo], cart: [item('a', 2000, 2)], coupon })
+    const result = await f.checkout({ addressId: 'addr', appliedCoupon: 'SAVE', expectedShippingAmount: 75, expectedOfferDiscount: 2000, ...input })
+    return [result.ok, f.payments[0]?.amount, f.inserted[0]?.discount_amount]
+  }
+  assert.deepEqual(await pay({}, { expectedCouponDiscount: 100 }), [true, 197500, 2100])
+  // 50% of the ₹2,000 left to pay, not of the ₹4,000 cart.
+  assert.deepEqual(await pay({ discount_type: 'percentage', discount_value: 50 }), [true, 107500, 3000])
+  // The free item does not count towards the lowest order amount.
+  assert.deepEqual(await pay({ min_order_value: 3000 }), [false, undefined, undefined])
 })

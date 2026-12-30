@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { Poppins } from 'next/font/google'
 import {
     Plus,
@@ -17,7 +18,8 @@ import {
     XCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { addCoupon, updateCoupon, toggleCouponActive, deleteCoupon } from './actions'
+import { isListed } from '@/lib/coupons'
+import { toggleCouponActive, toggleCouponListed, deleteCoupon } from './actions'
 
 const poppins = Poppins({
     subsets: ['latin'],
@@ -37,6 +39,17 @@ export type Coupon = {
     valid_from: string
     valid_until: string | null
     is_active: boolean
+    show_in_list?: boolean
+}
+
+const saveActive = async (id: string, next: boolean) => {
+    await toggleCouponActive(id, next)
+    toast.success(next ? 'Coupon activated' : 'Coupon deactivated')
+}
+const saveListed = async (id: string, next: boolean) => {
+    const { error } = await toggleCouponListed(id, next)
+    if (error) throw new Error(error)
+    toast.success(next ? 'Coupon shows in Apply Promo Code' : 'Coupon hidden from Apply Promo Code')
 }
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'expired' | 'exhausted'
@@ -57,15 +70,6 @@ function formatDate(iso: string | null) {
 function formatDateTime(iso: string | null) {
     if (!iso) return '—'
     return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-// Converts an ISO timestamp to the value a <input type="datetime-local">
-// expects (local time, no timezone suffix, minute precision).
-function toDatetimeLocalValue(iso: string | null) {
-    if (!iso) return ''
-    const d = new Date(iso)
-    const offsetMs = d.getTimezoneOffset() * 60000
-    return new Date(d.getTime() - offsetMs).toISOString().slice(0, 16)
 }
 
 function isExpired(coupon: Coupon) {
@@ -115,32 +119,33 @@ function StatusBadge({ coupon }: { coupon: Coupon }) {
     )
 }
 
-function ActiveToggle({ id, isActive }: { id: string; isActive: boolean }) {
+function Toggle({ id, on, label, save }: { id: string; on: boolean; label: string; save: (id: string, next: boolean) => Promise<void> }) {
     const [pending, startTransition] = useTransition()
-    const [checked, setChecked] = useState(isActive)
+    const [checked, setChecked] = useState(on)
 
     return (
         <button
             type="button"
             role="switch"
             aria-checked={checked}
+            aria-label={label}
             disabled={pending}
             onClick={() => {
                 const next = !checked
                 setChecked(next) // optimistic
                 startTransition(async () => {
                     try {
-                        await toggleCouponActive(id, next)
-                        toast.success(next ? 'Coupon activated' : 'Coupon deactivated')
-                    } catch {
+                        await save(id, next)
+                    } catch (error) {
                         setChecked(!next) // revert on failure
-                        toast.error('Failed to update coupon status')
+                        const message = error instanceof Error ? error.message : ''
+                        toast.error(message.includes('SQL') ? message : 'Could not change the coupon. Please try again.', { duration: 6000 })
                     }
                 })
             }}
             className={[
                 'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50',
-                checked ? 'bg-[#141414]' : 'bg-[#D1C9B8]',
+                checked ? 'bg-[#6B5636]' : 'bg-[#D1C9B8]',
             ].join(' ')}
         >
             <span
@@ -150,184 +155,6 @@ function ActiveToggle({ id, isActive }: { id: string; isActive: boolean }) {
                 ].join(' ')}
             />
         </button>
-    )
-}
-
-function CouponForm({
-    coupon,
-    onSubmitForm,
-    pending,
-    error,
-    submitLabel,
-}: {
-    coupon?: Coupon
-    onSubmitForm: (formData: FormData) => void
-    pending: boolean
-    error: string | null
-    submitLabel: string
-}) {
-    const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>(
-        coupon?.discount_type ?? 'percentage'
-    )
-
-    return (
-        <form
-            onSubmit={(e) => {
-                e.preventDefault()
-                onSubmitForm(new FormData(e.currentTarget))
-            }}
-            className="space-y-4"
-        >
-            <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Coupon Code
-                    </label>
-                    <input
-                        name="code"
-                        required
-                        defaultValue={coupon?.code}
-                        placeholder="SAVE20"
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm uppercase text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                    <p className="text-[11px] text-[#8b8478]">Letters, numbers, - and _ only.</p>
-                </div>
-
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Description
-                    </label>
-                    <input
-                        name="description"
-                        defaultValue={coupon?.description ?? ''}
-                        placeholder="Internal note — e.g. Diwali sale"
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Discount Type
-                    </label>
-                    <select
-                        name="discount_type"
-                        required
-                        value={discountType}
-                        onChange={(e) => setDiscountType(e.target.value as 'percentage' | 'fixed')}
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    >
-                        <option value="percentage">Percentage</option>
-                        <option value="fixed">Fixed Amount</option>
-                    </select>
-                </div>
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        {discountType === 'percentage' ? 'Percent Off' : 'Amount Off (₹)'}
-                    </label>
-                    <input
-                        name="discount_value"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        max={discountType === 'percentage' ? 100 : undefined}
-                        required
-                        defaultValue={coupon?.discount_value}
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                </div>
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Max Discount (₹)
-                    </label>
-                    <input
-                        name="max_discount_amount"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        disabled={discountType !== 'percentage'}
-                        defaultValue={coupon?.max_discount_amount ?? ''}
-                        placeholder={discountType === 'percentage' ? 'Optional cap' : 'N/A'}
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414] disabled:cursor-not-allowed disabled:opacity-40"
-                    />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Min Order Value (₹)
-                    </label>
-                    <input
-                        name="min_order_value"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        defaultValue={coupon?.min_order_value ?? 0}
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                </div>
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Usage Limit
-                    </label>
-                    <input
-                        name="usage_limit"
-                        type="number"
-                        min="1"
-                        defaultValue={coupon?.usage_limit ?? ''}
-                        placeholder="Blank = unlimited"
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Valid From
-                    </label>
-                    <input
-                        name="valid_from"
-                        type="datetime-local"
-                        required
-                        defaultValue={
-                            coupon
-                                ? toDatetimeLocalValue(coupon.valid_from)
-                                : toDatetimeLocalValue(new Date().toISOString())
-                        }
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                </div>
-                <div className="space-y-1.5">
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8b8478]">
-                        Valid Until
-                    </label>
-                    <input
-                        name="valid_until"
-                        type="datetime-local"
-                        defaultValue={toDatetimeLocalValue(coupon?.valid_until ?? null)}
-                        className="w-full rounded-xl border border-[#E4DDCE] bg-[#FAF7F1] px-3.5 py-2.5 text-sm text-[#141414] outline-none focus:border-[#141414]"
-                    />
-                    <p className="text-[11px] text-[#8b8478]">Blank = never expires.</p>
-                </div>
-            </div>
-
-            {error && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-600">
-                    {error}
-                </div>
-            )}
-
-            <button
-                type="submit"
-                disabled={pending}
-                className="w-full rounded-xl bg-[#141414] py-3 text-xs font-bold uppercase tracking-widest text-[#F5F1E8] transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-                {pending ? 'Saving…' : submitLabel}
-            </button>
-        </form>
     )
 }
 
@@ -391,84 +218,7 @@ function ViewCouponModal({ coupon, onClose }: { coupon: Coupon; onClose: () => v
     )
 }
 
-function AddCouponModal({ onClose }: { onClose: () => void }) {
-    const [pending, startTransition] = useTransition()
-    const [error, setError] = useState<string | null>(null)
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
-            <div className="w-full max-w-2xl rounded-2xl border border-[#E4DDCE] bg-[#FFFEFB] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.15)] max-h-[90vh] overflow-y-auto">
-                <div className="mb-5 flex items-center justify-between">
-                    <h2 className="text-lg font-medium text-[#141414]">Add Coupon</h2>
-                    <button onClick={onClose} className="text-[#8b8478] hover:text-[#141414]">
-                        <X size={18} />
-                    </button>
-                </div>
-
-                <CouponForm
-                    pending={pending}
-                    error={error}
-                    submitLabel="Save Coupon"
-                    onSubmitForm={(formData) => {
-                        setError(null)
-                        startTransition(async () => {
-                            try {
-                                await addCoupon(formData)
-                                toast.success('Coupon created successfully')
-                                onClose()
-                            } catch (err) {
-                                setError(err instanceof Error ? err.message : 'Something went wrong')
-                                toast.error('Failed to create coupon')
-                            }
-                        })
-                    }}
-                />
-            </div>
-        </div>
-    )
-}
-
-function EditCouponModal({ coupon, onClose }: { coupon: Coupon; onClose: () => void }) {
-    const [pending, startTransition] = useTransition()
-    const [error, setError] = useState<string | null>(null)
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
-            <div className="w-full max-w-2xl rounded-2xl border border-[#E4DDCE] bg-[#FFFEFB] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.15)] max-h-[90vh] overflow-y-auto">
-                <div className="mb-5 flex items-center justify-between">
-                    <h2 className="text-lg font-medium text-[#141414]">Edit Coupon</h2>
-                    <button onClick={onClose} className="text-[#8b8478] hover:text-[#141414]">
-                        <X size={18} />
-                    </button>
-                </div>
-
-                <CouponForm
-                    coupon={coupon}
-                    pending={pending}
-                    error={error}
-                    submitLabel="Save Changes"
-                    onSubmitForm={(formData) => {
-                        setError(null)
-                        startTransition(async () => {
-                            try {
-                                await updateCoupon(coupon.id, formData)
-                                toast.success('Coupon updated successfully')
-                                onClose()
-                            } catch (err) {
-                                setError(err instanceof Error ? err.message : 'Something went wrong')
-                                toast.error('Failed to update coupon')
-                            }
-                        })
-                    }}
-                />
-            </div>
-        </div>
-    )
-}
-
 export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
-    const [showModal, setShowModal] = useState(false)
-    const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null)
     const [viewingCoupon, setViewingCoupon] = useState<Coupon | null>(null)
     const [copiedId, setCopiedId] = useState<string | null>(null)
     const [search, setSearch] = useState('')
@@ -505,16 +255,16 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight text-black">Coupons</h1>
                     <p className="mt-1 text-sm font-medium text-stone-600">
-                        {coupons.length} coupon{coupons.length === 1 ? '' : 's'} · toggle to enable or disable a code instantly
+                        {coupons.length} coupon{coupons.length === 1 ? '' : 's'} · switch on the few you want customers to see in Apply Promo Code
                     </p>
                 </div>
-                <button
-                    onClick={() => setShowModal(true)}
+                <Link
+                    href="/admin/coupons/add"
                     className="flex w-full md:w-auto justify-center items-center gap-2 rounded-xl bg-black px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 active:scale-[0.99]"
                 >
                     <Plus size={15} strokeWidth={2} />
                     Add Coupon
-                </button>
+                </Link>
             </div>
 
             {/* Stat cards */}
@@ -595,7 +345,7 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
 
             <div className="hidden md:block overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
                 <div className="overflow-x-auto">
-                    <table className="min-w-[900px] w-full text-left text-sm">
+                    <table className="min-w-[1040px] w-full text-left text-sm">
                         <thead>
                             <tr className="border-b border-stone-200 bg-stone-50 text-[11px] uppercase tracking-wider text-stone-500">
                                 <th className="px-6 py-3 font-semibold">Code</th>
@@ -605,6 +355,7 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                                 <th className="px-6 py-3 font-semibold">Valid Until</th>
                                 <th className="px-6 py-3 font-semibold">Status</th>
                                 <th className="px-6 py-3 font-semibold">Enabled</th>
+                                <th className="px-6 py-3 font-semibold">In Apply Promo Code</th>
                                 <th className="px-6 py-3 font-semibold text-right">Actions</th>
                             </tr>
                         </thead>
@@ -642,7 +393,10 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                                         <StatusBadge coupon={c} />
                                     </td>
                                     <td className="px-6 py-3.5">
-                                        <ActiveToggle id={c.id} isActive={c.is_active} />
+                                        <Toggle id={c.id} on={c.is_active} label={`${c.code} on or off`} save={saveActive} />
+                                    </td>
+                                    <td className="px-6 py-3.5">
+                                        <Toggle id={c.id} on={isListed(c)} label={`Show ${c.code} in Apply Promo Code`} save={saveListed} />
                                     </td>
                                     <td className="px-6 py-3.5 text-right">
                                         <div className="flex items-center justify-end gap-1">
@@ -654,14 +408,14 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                                             >
                                                 <Eye size={16} />
                                             </button>
-                                            <button
-                                                onClick={() => setEditingCoupon(c)}
+                                            <Link
+                                                href={`/admin/coupons/add?edit_id=${c.id}`}
                                                 className="rounded-lg p-2 text-stone-300 transition-colors hover:bg-stone-100 hover:text-[#141414]"
                                                 aria-label={`Edit ${c.code}`}
                                                 title="Edit coupon"
                                             >
                                                 <Pencil size={16} />
-                                            </button>
+                                            </Link>
                                             <button
                                                 onClick={() => startTransition(async () => { try { await deleteCoupon(c.id); toast.success('Coupon deleted') } catch { toast.error('Failed to delete coupon') } })}
                                                 className="rounded-lg p-2 text-stone-300 transition-colors hover:bg-rose-50 hover:text-rose-500"
@@ -677,7 +431,7 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
 
                             {filteredCoupons.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center text-sm text-stone-500">
+                                    <td colSpan={9} className="px-6 py-12 text-center text-sm text-stone-500">
                                         {coupons.length === 0
                                             ? 'No coupons yet. Click "Add Coupon" to create your first one.'
                                             : 'No coupons match your search or filter.'}
@@ -734,9 +488,13 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                         </div>
                         
                         <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-4">
+                            <span className="text-sm font-medium text-stone-700">In Apply Promo Code</span>
+                            <Toggle id={c.id} on={isListed(c)} label={`Show ${c.code} in Apply Promo Code`} save={saveListed} />
+                        </div>
+                        <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-4">
                             <div className="flex items-center gap-3">
                                 <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Enabled</span>
-                                <ActiveToggle id={c.id} isActive={c.is_active} />
+                                <Toggle id={c.id} on={c.is_active} label={`${c.code} on or off`} save={saveActive} />
                             </div>
                             
                             <div className="flex items-center gap-1">
@@ -747,13 +505,13 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                                 >
                                     <Eye size={18} />
                                 </button>
-                                <button
-                                    onClick={() => setEditingCoupon(c)}
+                                <Link
+                                    href={`/admin/coupons/add?edit_id=${c.id}`}
                                     className="rounded-lg p-2 text-stone-400 transition-colors hover:bg-stone-100 hover:text-black"
                                     aria-label={`Edit ${c.code}`}
                                 >
                                     <Pencil size={18} />
-                                </button>
+                                </Link>
                                 <button
                                     onClick={() => startTransition(async () => { try { await deleteCoupon(c.id); toast.success('Coupon deleted') } catch { toast.error('Failed to delete coupon') } })}
                                     className="rounded-lg p-2 text-rose-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
@@ -775,10 +533,6 @@ export default function CouponsClient({ coupons }: { coupons: Coupon[] }) {
                 )}
             </div>
 
-            {showModal && <AddCouponModal onClose={() => setShowModal(false)} />}
-            {editingCoupon && (
-                <EditCouponModal coupon={editingCoupon} onClose={() => setEditingCoupon(null)} />
-            )}
             {viewingCoupon && (
                 <ViewCouponModal coupon={viewingCoupon} onClose={() => setViewingCoupon(null)} />
             )}

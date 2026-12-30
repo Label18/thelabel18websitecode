@@ -1,20 +1,13 @@
-import { createClient } from '@supabase/supabase-js'
+import { requireAdminPath } from '@/lib/admin-access'
 import CouponsClient, { type Coupon } from './CouponsClient'
 
 export const dynamic = 'force-dynamic'
 
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
-
 export default async function CouponsPage() {
-  const { data, error } = await supabase
+  const db = await requireAdminPath('/admin/coupons')
+  const { data, error } = await db
     .from('coupons')
-    .select(
-      'id, code, description, discount_type, discount_value, max_discount_amount, min_order_value, usage_limit, used_count, valid_from, valid_until, is_active'
-    )
+    .select('*')
     .order('created_at', { ascending: false })
 
   if (error) {
